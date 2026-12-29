@@ -16,7 +16,7 @@ Keputusan pemilik: **tidak masuk Play Store** — aplikasi Android di-install la
 | Pembayaran | ⚠️ Manual (by design) | Instruksi transfer/QRIS diatur di Pengaturan Toko dan tampil setelah checkout; konfirmasi manual via WhatsApp. Belum perlu payment gateway selama skala kecil |
 | Ongkir | ✅ Manual configurable | Flat + gratis ongkir dari Pengaturan Toko (bukan otomatis per kecamatan) |
 | Hak pakai foto produk | ⚠️ Perlu perhatian | Foto awal dari katalog merk/marketplace — ganti dengan foto Anda sendiri untuk keamanan hak cipta |
-| APK Android pribadi | ✅ Siap build | 3 jalur di bawah; tidak perlu Play Store / akun developer |
+| APK Android pribadi | ✅ **Sudah ter-build & teruji compile** | GitHub Actions run sukses — artefak `SEPATUKITA-APK` (±12 MB) siap unduh; tidak perlu Play Store / akun developer |
 | Pengujian | ✅ Berjalan | `node tests/smoke.mjs` (47 tes) + build web + parse SQL + GitHub Actions compile APK |
 
 ## Cara mendapatkan APK pribadi (pilih salah satu)
@@ -42,4 +42,4 @@ Keputusan pemilik: **tidak masuk Play Store** — aplikasi Android di-install la
 - `node tests/smoke.mjs` — 47 pemeriksaan data/video/foto/SQL/Android **(semua lolos)**.
 - Parse grammar `supabase/schema.sql` (pglast) — 71 statement valid.
 - `npm run build` — build produksi web lolos.
-- GitHub Actions — compile APK Android di server (hasil run di tab Actions repo).
+- GitHub Actions — **APK Android berhasil di-compile & ter-upload sebagai artefak** (run sukses di tab Actions repo; 2 error compile awal ditemukan via annotations CI lalu diperbaiki). Belum diuji jalan di perangkat fisik — lakukan uji install pertama di HP Anda.
