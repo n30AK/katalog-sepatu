@@ -107,6 +107,6 @@ jobs:
             gh release upload apk-terbaru SEPATUKITA.apk --clobber
             gh release edit apk-terbaru --title "SEPATUKITA APK Terbaru" --notes "$NOTES"
           else
-            gh release create apk-terbaru SEPATUKITA.apk SEPATUKITA.apk --title "SEPATUKITA APK Terbaru" --notes "$NOTES" --latest
+            gh release create apk-terbaru SEPATUKITA.apk --title "SEPATUKITA APK Terbaru" --notes "$NOTES" --latest
           fi
           echo "📦 APK siap unduh: https://github.com/$GITHUB_REPOSITORY/releases/download/apk-terbaru/SEPATUKITA.apk" >> "$GITHUB_STEP_SUMMARY"
