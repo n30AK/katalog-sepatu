@@ -1,5 +1,5 @@
 // Pengujian smoke otomatis SEPATUKITA — jalankan: node tests/smoke.mjs
-import { PRODUCTS, BRANDS, youtubeId, discountPct } from "../src/data.js";
+import { PRODUCTS, BRANDS, youtubeId, discountPct, normalizeVideoUrl, tiktokId, videoSource } from "../src/data.js";
 import { matchBrandFromText, suggestBrandsFromColors } from "../src/brandAgent.js";
 import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks, MARKETPLACES } from "../src/priceAgent.js";
 import { STYLES, classifyStyle, groupByStyle, styleOf, styleLabel } from "../src/styleAgent.js";
@@ -48,6 +48,7 @@ const kt = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/Mai
 ok(kt.includes("WebView"), "APK: WebView menampilkan situs yang sama");
 ok(kt.includes("n30ak.github.io/katalog-sepatu"), "APK: memuat situs SEPATUKITA live");
 ok(kt.includes("onShowFileChooser"), "APK: upload foto/video dari WebView berfungsi");
+ok(kt.includes("EXTRA_ALLOW_MULTIPLE") && kt.includes("ACTION_OPEN_DOCUMENT") && kt.includes("data.clipData"), "APK: Upload Massal bisa memilih banyak foto sekaligus");
 ok(kt.includes("useWideViewPort"), "APK: tampilan adaptif mengikuti lebar layar");
 ok(kt.includes("allowContentAccess = true"), "APK: pemilih berkas galeri untuk upload diizinkan");
 ok(kt.includes("shouldOverrideUrlLoading"), "APK: tautan WA/video/telepon dibuka di aplikasi tujuan");
@@ -133,6 +134,11 @@ ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema")
   ok(v.instagram.includes("1.899.000"), "caption: harga terformat Rupiah");
   ok(captionHashtags({ name: "Nike Dunk", brand: "Nike" }).length >= 3, "caption: minimal 3 hashtag");
   ok(/youtu/.test(v.whatsapp) || /youtu/.test(v.instagram), "caption: video tertera");
+  const dup = generateCaptions({ name: "Nike Dunk Low", brand: "Nike", price: 0, category: "Lifestyle" }, styleLabel("lifestyle"));
+  ok(!dup.whatsapp.includes("Nike Nike") && !dup.description.includes("Nike Nike"), "caption: merk tidak dobel");
+  ok(!dup.instagram.includes("Style: Lifestyle · Lifestyle"), "caption: style/kategori tidak dobel");
+  const compassCaps = generateCaptions({ name: "Gazelle Low", brand_name: "Compass", price: 399000, category: "Lokal Indonesia" });
+  ok(compassCaps.whatsapp.includes("Compass Gazelle"), "caption: brand_name ikut terbaca");
 }
 
 
@@ -145,6 +151,8 @@ ok(app.includes("harga tengah"), "label harga tengah dipakai");
 ok(app.includes("Upload Massal") && app.includes("processBulkFiles"), "Upload Massal ada di aplikasi");
 ok(app.includes("saveBulkAll") && app.includes("Simpan Semua ke Etalase"), "simpan massal ke etalase ada");
 ok(app.includes("Mengenali foto") && app.includes("bulk-grid"), "panel hasil massal berkelompok ada");
+ok(app.includes('accept="image/*" multiple'), "Upload Massal: input mengizinkan banyak berkas");
+ok(app.includes("placeholders") && app.includes('e.target.value = ""'), "Upload Massal: semua kartu tampil di muka & input bisa dipakai berulang");
 
 
 console.log("== Path relatif GitHub Pages ==");
@@ -229,6 +237,25 @@ ok(app.includes("status !== 404 && e.status !== 403"), "web: rantai model lanjut
 ok(app.includes("belum tersimpan"), "web: kunci yang baru diketik langsung dipakai");
 ok(app.includes("tetap mempertahankan latar asli"), "web: beralih otomatis bila AI tak mengubah latar");
 ok(kt2.includes("sk-gemini-injected"), "APK: suntik kunci hanya sekali (tanpa loop reload)");
+
+
+console.log("== Sumber video review & tab AI Studio ==");
+{
+  const yt = videoSource("https://youtu.be/dQw4w9WgXcQ?si=x");
+  ok(yt.kind === "youtube" && yt.isEmbed && yt.externalUrl.includes("youtube.com/watch?v=dQw4w9WgXcQ"), "video: YouTube youtu.be terdeteksi & bisa diputar");
+  const tt = videoSource("https://www.tiktok.com/@toko/video/7301234567890123456");
+  ok(tt.kind === "tiktok" && tt.embedUrl.includes("tiktok.com/embed/v2/7301234567890123456") && tiktokId(tt.externalUrl) === "7301234567890123456", "video: TikTok penuh bisa di-embed");
+  const ttShort = videoSource("https://vm.tiktok.com/ZMabc123/");
+  ok(ttShort.kind === "tiktok" && !ttShort.isEmbed && ttShort.externalUrl.includes("vm.tiktok"), "video: TikTok pendek dibuka di sumber aslinya");
+  const ownFile = videoSource("https://contoh.supabase.co/storage/v1/object/public/product-images/videos/review.mp4");
+  ok(ownFile.kind === "file" && ownFile.isDirect, "video: berkas MP4 sendiri diputar langsung");
+  ok(videoSource("https://vimeo.com/123456789").kind === "vimeo", "video: Vimeo terdeteksi");
+  ok(normalizeVideoUrl("dQw4w9WgXcQ", "youtube").includes("watch?v="), "video: ID YouTube polos dinormalisasi");
+  ok(normalizeVideoUrl("https://www.youtube.com/results?search_query=nike") === "", "video: link pencarian tetap ditolak");
+  ok(app.includes("Pilih Berkas Video") && app.includes("Sumber terdeteksi"), "form: pilihan sumber video + unggahan berkas sendiri ada");
+  ok(app.includes("studioSection") && app.includes("Foto Produk") && app.includes("Bantu Otomatis") && app.includes("Data & Simpan"), "AI Studio: menu dikelompokkan dalam tab langkah");
+  ok(app.includes("copyText"), "salin teks memakai helper tahan WebView");
+}
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

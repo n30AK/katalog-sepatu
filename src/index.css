@@ -499,3 +499,37 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
   .shelf-grid { gap: 14px 8px; }
   .card-brand, .card-name { font-size: 12px; }
 }
+
+/* ═══════════ AI STUDIO BERKELOMPOK (tab langkah) ═══════════ */
+.studio-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 16px; }
+.studio-tab {
+  background: var(--paper-2); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 999px;
+  padding: 9px 16px; font-weight: 900; font-size: 13.5px; cursor: pointer; box-shadow: 3px 3px 0 var(--ink);
+}
+.studio-tab:hover { background: #fff3d0; }
+.studio-tab.on { background: var(--ink); color: var(--accent-2); box-shadow: 3px 3px 0 var(--accent); }
+.agent-grid.compact .agent-card { padding: 12px 14px; }
+.agent-grid.compact .agent-emoji { font-size: 22px; }
+.agent-results { margin-top: 16px; }
+.studio-hints { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; border-top: 2px dashed var(--ink); padding-top: 12px; }
+
+/* ═══════════ VIDEO REVIEW BERBAGAI SUMBER ═══════════ */
+.video-source-badge {
+  display: inline-block; margin-left: 8px; background: #ff0000; color: #fff; border-radius: 999px;
+  padding: 2px 11px; font-size: 11px; font-weight: 900; vertical-align: middle; white-space: nowrap;
+}
+.video-frame.tiktok { padding-top: 125%; max-width: 430px; margin: 0 auto; }
+.video-source-field { border: 2px dashed var(--ink); border-radius: 14px; padding: 12px 14px; margin-bottom: 13px; background: var(--paper); }
+.video-source-options { display: flex; gap: 7px; flex-wrap: wrap; margin: 9px 0 11px; }
+.video-source-field .chip-label { margin-bottom: 0; }
+.admin-video-preview { margin-top: 10px; }
+.bulk-caption-btn { align-self: flex-start; }
+.bulk-caption {
+  margin: 0; background: #fff; border: 1.5px solid var(--ink); border-radius: 9px; padding: 7px 9px;
+  font: inherit; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+  max-height: 130px; overflow-y: auto;
+}
+@media (max-width: 480px) {
+  .studio-tab { padding: 8px 11px; font-size: 12.5px; }
+  .video-frame.tiktok { padding-top: 150%; }
+}

@@ -207,9 +207,35 @@ export const formatIDR = (n) =>
 export const discountPct = (p) =>
   p.original_price > p.price ? Math.round((1 - p.price / p.original_price) * 100) : 0;
 
-/** Ambil video id YouTube dari URL bila tersedia (untuk embed). */
+/** Ambil video id YouTube dari semua bentuk link (watch, shorts, live, embed, youtu.be, ID polos). */
 export function youtubeId(url = "") {
-  const m = String(url).match(/(?:watch\?v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
+  const u = String(url || "").trim();
+  if (!u) return null;
+  const m =
+    u.match(/[?&]v=([\w-]{6,})/) ||
+    u.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v)\/)([\w-]{6,})/) ||
+    u.match(/^([\w-]{11})$/);
+  return m ? m[1] : null;
+}
+
+/** ID video TikTok dari link penuh / embed (link pendek vm/vt tidak mengandung ID). */
+export function tiktokId(url = "") {
+  const u = String(url || "").trim();
+  if (!u) return null;
+  const m =
+    u.match(/tiktok\.com\/(?:embed\/v2\/|@[^/]+\/video\/|[^?#]*?\/video\/)(\d{8,})/i) ||
+    u.match(/^(\d{8,})$/);
+  return m ? m[1] : null;
+}
+
+/** ID video Vimeo dari link halaman / player. */
+export function vimeoId(url = "") {
+  const u = String(url || "").trim();
+  if (!u) return null;
+  const m =
+    u.match(/player\.vimeo\.com\/video\/(\d{5,})/i) ||
+    u.match(/vimeo\.com\/(?:channels\/[^/]+\/)?(\d{5,})/i) ||
+    u.match(/^\d{5,}$/);
   return m ? m[1] : null;
 }
 
@@ -219,6 +245,11 @@ export function driveId(url = "") {
   if (!u.includes("drive.google.com")) return null;
   const m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/[?&]id=([\w-]+)/);
   return m ? m[1] : null;
+}
+/** ID Drive longgar: termasuk ID polos hasil tempelan lama. */
+function driveIdLoose(url = "") {
+  const u = String(url || "").trim();
+  return driveId(u) || (/^[\w-]{20,}$/.test(u) ? u : null);
 }
 /** Ubah link Drive apa pun menjadi URL gambar langsung. */
 export function normalizeDriveImage(url = "") {
@@ -230,7 +261,125 @@ export function drivePreviewUrl(url = "") {
   const id = driveId(url);
   return id ? `https://drive.google.com/file/d/${id}/preview` : url;
 }
-/** True bila URL menunjuk berkas video langsung (.mp4/.webm/.mov). */
+/** True bila URL menunjuk berkas video langsung (.mp4/.webm/.mov/.m4v, blob:, data:). */
 export function isDirectVideo(url = "") {
-  return /\.(mp4|webm|mov)(\?|#|$)/i.test(String(url));
+  const u = String(url || "").trim();
+  return /^(blob:|data:video\b)/i.test(u) || /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(u);
+}
+
+function urlHost(raw = "") {
+  try { return new URL(String(raw)).hostname.toLowerCase(); } catch { return ""; }
+}
+
+/**
+ * Normalisasi link video dari pengguna menjadi URL kanonis yang bisa disimpan.
+ * kindHint boleh: "youtube" | "tiktok" | "vimeo" | "drive" | "file" | "".
+ * Link pencarian YouTube ditolak (mengembalikan "").
+ */
+export function normalizeVideoUrl(url = "", kindHint = "") {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (raw.includes("youtube.com/results")) return "";
+  const kind = String(kindHint || "").toLowerCase();
+  const yid = youtubeId(raw);
+  if (yid && (kind === "youtube" || /youtu/i.test(raw) || /^[\w-]{11}$/.test(raw))) {
+    return `https://www.youtube.com/watch?v=${yid}`;
+  }
+  const ttid = tiktokId(raw);
+  if (ttid && (kind === "tiktok" || /tiktok/i.test(raw))) {
+    return raw.startsWith("http") ? raw.split("#")[0] : `https://www.tiktok.com/video/${ttid}`;
+  }
+  const vid = vimeoId(raw);
+  if (vid && (kind === "vimeo" || /vimeo/i.test(raw))) return `https://vimeo.com/${vid}`;
+  const did = driveIdLoose(raw);
+  if (did && (kind === "drive" || driveId(raw) || /^[\w-]{20,}$/.test(raw))) {
+    return `https://drive.google.com/file/d/${did}/view`;
+  }
+  if (urlHost(raw).includes("dropbox.com")) {
+    return raw.includes("dl=") ? raw.replace(/([?&])dl=0/, "$1dl=1") : raw + (raw.includes("?") ? "&" : "?") + "dl=1";
+  }
+  return raw;
+}
+
+/**
+ * Klasifikasikan sumber video produk agar Detail bisa memutar/melemparnya
+ * dengan benar: YouTube, TikTok, Vimeo, Google Drive, berkas sendiri
+ * (langsung/.mp4), media sosial lain (tautan buka), atau tautan umum.
+ * → { kind, label, id, embedUrl, externalUrl, posterUrl, isEmbed, isDirect }
+ */
+export function videoSource(url = "") {
+  const raw = String(url || "").trim();
+  const none = { kind: "none", label: "Belum ada video", id: "", embedUrl: "", externalUrl: "", posterUrl: "", isEmbed: false, isDirect: false };
+  if (!raw) return none;
+  if (raw.includes("youtube.com/results")) return { ...none, label: "Video belum diatur" };
+
+  const yid = youtubeId(raw);
+  if (yid && (/youtube|youtu\.be/i.test(raw) || /^[\w-]{11}$/.test(raw))) {
+    return {
+      kind: "youtube", label: "YouTube", id: yid,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${yid}?autoplay=1&rel=0&playsinline=1`,
+      posterUrl: `https://img.youtube.com/vi/${yid}/hqdefault.jpg`,
+      externalUrl: `https://www.youtube.com/watch?v=${yid}`,
+      isEmbed: true, isDirect: false,
+    };
+  }
+
+  const ttid = tiktokId(raw);
+  const host = urlHost(raw);
+  if (/tiktok/i.test(raw) || host.includes("tiktok")) {
+    if (ttid) {
+      return {
+        kind: "tiktok", label: "TikTok", id: ttid,
+        embedUrl: `https://www.tiktok.com/embed/v2/${ttid}/`,
+        posterUrl: "",
+        externalUrl: raw.startsWith("http") ? raw.split("#")[0] : `https://www.tiktok.com/video/${ttid}`,
+        isEmbed: true, isDirect: false,
+      };
+    }
+    return { kind: "tiktok", label: "TikTok", id: "", embedUrl: "", posterUrl: "", externalUrl: raw, isEmbed: false, isDirect: false };
+  }
+
+  const vid = vimeoId(raw);
+  if (vid && (/vimeo/i.test(raw) || /^\d{5,}$/.test(raw))) {
+    return {
+      kind: "vimeo", label: "Vimeo", id: vid,
+      embedUrl: `https://player.vimeo.com/video/${vid}?autoplay=1`,
+      posterUrl: "",
+      externalUrl: `https://vimeo.com/${vid}`,
+      isEmbed: true, isDirect: false,
+    };
+  }
+
+  const did = driveIdLoose(raw);
+  if (did && (driveId(raw) || /^[\w-]{20,}$/.test(raw))) {
+    return {
+      kind: "drive", label: "Google Drive", id: did,
+      embedUrl: `https://drive.google.com/file/d/${did}/preview`,
+      posterUrl: "",
+      externalUrl: `https://drive.google.com/file/d/${did}/view`,
+      isEmbed: true, isDirect: false,
+    };
+  }
+
+  if (isDirectVideo(raw)) {
+    return {
+      kind: "file", label: "Video Saya", id: "",
+      embedUrl: "", posterUrl: "",
+      externalUrl: raw,
+      isEmbed: false, isDirect: true,
+    };
+  }
+
+  const socialLabel =
+    host.includes("instagram") ? "Instagram" :
+    host.includes("facebook") || host.includes("fb.watch") ? "Facebook" :
+    host.includes("dailymotion") ? "Dailymotion" : "";
+  if (socialLabel) {
+    return { kind: "social", label: socialLabel, id: "", embedUrl: "", posterUrl: "", externalUrl: raw, isEmbed: false, isDirect: false };
+  }
+
+  if (/^https?:\/\//i.test(raw)) {
+    return { kind: "link", label: "Video Tautan", id: "", embedUrl: "", posterUrl: "", externalUrl: raw, isEmbed: false, isDirect: false };
+  }
+  return none;
 }

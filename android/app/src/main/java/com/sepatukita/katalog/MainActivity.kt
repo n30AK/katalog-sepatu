@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
     private val fileLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            val uris = parseFileChooserResult(result.resultCode, result.data)
             fileCallback?.onReceiveValue(uris)
             fileCallback = null
         }
@@ -185,7 +185,17 @@ class MainActivity : ComponentActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 try {
-                    fileLauncher.launch(fileChooserParams.createIntent())
+                    val intent = fileChooserParams.createIntent()
+                    // Pemilih bawaan WebView di banyak perangkat hanya mengembalikan
+                    // satu berkas. Untuk input berkas ganda (Upload Massal), paksa
+                    // mode banyak berkas lewat ACTION_OPEN_DOCUMENT agar galeri/
+                    // dokumen mengizinkan multi-pilih sekaligus.
+                    if (fileChooserParams.mode == FileChooserParams.MODE_SELECT_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        intent.action = Intent.ACTION_OPEN_DOCUMENT
+                        intent.addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    fileLauncher.launch(intent)
                 } catch (e: Exception) {
                     fileCallback = null
                     return false
@@ -201,6 +211,24 @@ class MainActivity : ComponentActivity() {
         })
 
         webView.loadUrl(SITE_URL)
+    }
+
+    /** Baca hasil pemilih berkas: semua URI dari ClipData (multi-pilih) atau satu URI data. */
+    private fun parseFileChooserResult(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != RESULT_OK || data == null) return null
+        val uris = mutableListOf<Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        if (uris.isNotEmpty()) return uris.toTypedArray()
+        return try {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun openExternal(uri: Uri) {

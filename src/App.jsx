@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
-  discountPct, driveId, drivePreviewUrl, formatIDR, isDirectVideo, normalizeDriveImage, youtubeId,
+  discountPct, driveId, drivePreviewUrl, formatIDR, isDirectVideo, normalizeDriveImage, normalizeVideoUrl, videoSource, youtubeId,
 } from "./data.js";
 import { downloadInvoicePdf } from "./invoicePdf.js";
 import { downloadSalesReport } from "./reportExcel.js";
@@ -214,6 +214,34 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(""), 2800);
   };
 
+  // Salin teks yang tahan di semua konteks (Chrome, WebView APK, Safari):
+  // Clipboard API dulu, lalu cadangan textarea+execCommand.
+  const copyText = async (text, label = "Teks") => {
+    const value = String(text ?? "");
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        showToast(`${label} disalin ✓`);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, value.length);
+      const ok = document.execCommand("copy");
+      ta.remove();
+      if (ok) { showToast(`${label} disalin ✓`); return true; }
+    } catch {}
+    showToast(`${label} — salin manual dari teks di atas ya`);
+    return false;
+  };
+
   // ── muat data (Supabase → fallback bawaan) ────────────────────────────────
   useEffect(() => {
     let alive = true;
@@ -297,7 +325,7 @@ export default function App() {
   };
 
   // ── filter + cari + urutkan ───────────────────────────────────────────────
-  const brandNameOf = (p) => p.brand || brandLabel(p.brand_slug);
+  const brandNameOf = (p) => p.brand || p.brand_name || brandLabel(p.brand_slug);
   const brandLabel = (slug) => brands.find((b) => b.slug === slug)?.name ?? slug ?? "Lainnya";
   const styleOfProduct = (p) => computeStyleOf(p);
   const styleShort = (p) => { const st = styleLabel(styleOfProduct(p)); return `${st.emoji} ${st.label.split("/")[0].trim()}`; };
@@ -370,7 +398,7 @@ export default function App() {
     const purl = p.slug ? `${location.origin}${location.pathname}#/produk/${p.slug}` : location.href;
     try {
       if (navigator.share) await navigator.share({ title: p.name, text, url: purl });
-      else { await navigator.clipboard.writeText(`${text} ${purl}`); showToast("Link produk disalin ✓"); }
+      else await copyText(`${text} ${purl}`, "Link produk");
     } catch {}
   };
 
@@ -390,7 +418,7 @@ export default function App() {
         {badgeOf(p) && <span className="badge">{badgeOf(p)}</span>}
         <button className={`fav-btn ${favorites.includes(p.id) ? "on" : ""}`} aria-label="Favorit"
           onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}>♥</button>
-        {p.video_url && <span className="video-chip">▶ Video</span>}
+        {p.video_url && <span className="video-chip">▶ {videoSource(p.video_url).label}</span>}
       </div>
       <div className="card-body">
         <div className="card-brand">{brandNameOf(p)} · {p.category} · {styleShort(p)}</div>
@@ -401,7 +429,7 @@ export default function App() {
           {discountPct(p) > 0 && <s>{formatIDR(p.original_price)}</s>}
         </div>
         {p.video_url && (
-          <button type="button" className="card-video-btn" onClick={(e) => { e.stopPropagation(); window.open(p.video_url, "_blank", "noopener"); }}>
+          <button type="button" className="card-video-btn" onClick={(e) => { e.stopPropagation(); window.open(videoSource(p.video_url).externalUrl || p.video_url, "_blank", "noopener"); }}>
             ▶ Tonton Video Review
           </button>
         )}
@@ -825,20 +853,19 @@ export default function App() {
 
   // ── detail produk ─────────────────────────────────────────────────────────
   function DetailView({ p }) {
-    const vid = youtubeId(p.video_url);
-    const driveVid = driveId(p.video_url);
-    const directVid = isDirectVideo(p.video_url);
+    const vsrc = videoSource(p.video_url);
     const productUrl = p.slug ? `${location.origin}${location.pathname}#/produk/${p.slug}` : location.href;
     const [playEmbed, setPlayEmbed] = useState(false);
+    const [videoBroken, setVideoBroken] = useState(false);
     const [showSizeGuide, setShowSizeGuide] = useState(false);
     const [qrImg, setQrImg] = useState("");
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
     const bench = internalPriceBenchmark(products, p);
     const compareQuery = buildCompareQuery(p, brands);
-    const captions = generateCaptions(p, styleLabel(styleOfProduct(p)));
+    const captions = generateCaptions({ ...p, brand: brandNameOf(p) }, styleLabel(styleOfProduct(p)));
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
     useEffect(() => {
-      setPlayEmbed(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
+      setPlayEmbed(false); setVideoBroken(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
       QRCode.toDataURL(productUrl, { width: 260, margin: 1 }).then(setQrImg).catch(() => setQrImg(""));
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [p.id]);
@@ -871,50 +898,51 @@ export default function App() {
             {/* ── 🎬 VIDEO PRODUK: langsung di bawah harga, mudah ditemukan ── */}
             <div className="video-section compact">
               <h4 className="video-title">🎬 Video Review Produk</h4>
-              <p className="video-sub">{p.video_title || `Review ${p.name}`}</p>
-              {vid && !playEmbed ? (
-                <button type="button" className="video-poster" onClick={() => setPlayEmbed(true)} aria-label={`Putar video ${p.name}`}>
-                  <img src={`https://img.youtube.com/vi/${vid}/hqdefault.jpg`} alt={`Video ${p.name}`}
+              <p className="video-sub">{p.video_title || `Review ${p.name}`}{vsrc.kind !== "none" && <span className="video-source-badge">▶ {vsrc.label}</span>}</p>
+              {vsrc.isEmbed && !playEmbed ? (
+                <button type="button" className="video-poster" onClick={() => setPlayEmbed(true)} aria-label={`Putar video ${p.name} di ${vsrc.label}`}>
+                  <img src={vsrc.posterUrl || p.image_url} alt={`Video ${p.name}`}
                     onError={(e) => { e.currentTarget.src = p.image_url; }} />
                   <span className="play-badge big-play">▶</span>
                   <span className="poster-caption">Klik untuk putar video di sini</span>
                 </button>
-              ) : vid ? (
+              ) : vsrc.isEmbed ? (
                 <>
-                  <div className="video-frame">
-                    <iframe src={`https://www.youtube-nocookie.com/embed/${vid}`} title={p.name}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
+                  <div className={`video-frame ${vsrc.kind === "tiktok" ? "tiktok" : ""}`}>
+                    <iframe src={vsrc.embedUrl} title={p.name}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
                   </div>
                   <div className="video-btn-row">
-                    <a className="btn-video small-btn" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka di YouTube</a>
+                    <a className="btn-video small-btn" href={vsrc.externalUrl} target="_blank" rel="noreferrer">▶ Buka di {vsrc.label}</a>
                     <button type="button" className="chip small-chip" onClick={() => setPlayEmbed(false)}>Tutup Pemutar</button>
                   </div>
                 </>
-              ) : driveVid ? (
+              ) : vsrc.isDirect ? (
                 <>
-                  <div className="video-frame">
-                    <iframe src={drivePreviewUrl(p.video_url)} title={p.name} allow="autoplay; fullscreen" allowFullScreen loading="lazy" />
-                  </div>
+                  {!videoBroken ? (
+                    <video className="direct-video" src={vsrc.externalUrl} poster={p.image_url} controls playsInline preload="metadata"
+                      onError={() => setVideoBroken(true)} />
+                  ) : (
+                    <p className="hint" style={{ color: "#d9cfba", margin: 0 }}>Pemutar langsung tidak bisa membuka berkas ini di perangkat ini — ketuk tombol di bawah untuk membukanya.</p>
+                  )}
                   <div className="video-btn-row">
-                    <a className="btn-video small-btn" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka Video di Drive</a>
+                    <a className="btn-video small-btn" href={vsrc.externalUrl} target="_blank" rel="noreferrer">▶ Buka / Putar Berkas Video</a>
                   </div>
                 </>
-              ) : directVid ? (
-                <video className="direct-video" src={p.video_url} poster={p.image_url} controls playsInline preload="metadata" />
-              ) : p.video_url ? (
-                <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
+              ) : vsrc.externalUrl ? (
+                <a className="video-card" href={vsrc.externalUrl} target="_blank" rel="noreferrer">
                   <img src={p.image_url} alt="" />
                   <span className="play-badge">▶</span>
-                  <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name}</small></span>
+                  <span><strong>Tonton di {vsrc.label}</strong><small>{p.video_title || p.name}</small></span>
                 </a>
               ) : (
                 <p className="hint" style={{ color: "#d9cfba" }}>Video review produk ini sedang disiapkan — akan tampil di sini.</p>
               )}
-              {p.video_url && (
+              {vsrc.externalUrl && !/^(data:|blob:)/i.test(vsrc.externalUrl) && (
                 <div className="video-link-row">
                   <span className="video-url-label">🔗 Link video:</span>
-                  <a href={p.video_url} target="_blank" rel="noreferrer" className="video-url-text">{p.video_url}</a>
-                  <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(p.video_url); showToast("Link video disalin ✓"); } catch { showToast(p.video_url); } }}>Salin Link</button>
+                  <a href={vsrc.externalUrl} target="_blank" rel="noreferrer" className="video-url-text">{vsrc.externalUrl}</a>
+                  <button type="button" className="chip small-chip" onClick={() => copyText(vsrc.externalUrl, "Link video")}>Salin Link</button>
                 </div>
               )}
             </div>
@@ -944,9 +972,9 @@ export default function App() {
               <h4>📣 Caption Siap Bagikan</h4>
               <p className="caption-text">{captions.whatsapp}</p>
               <div className="ai-row">
-                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.instagram); showToast("Caption Instagram disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Caption IG</button>
-                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.whatsapp); showToast("Caption WhatsApp disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Caption WA</button>
-                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.marketplace); showToast("Judul marketplace disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Judul Marketplace</button>
+                <button type="button" className="chip small-chip" onClick={() => copyText(captions.instagram, "Caption Instagram")}>Salin Caption IG</button>
+                <button type="button" className="chip small-chip" onClick={() => copyText(captions.whatsapp, "Caption WhatsApp")}>Salin Caption WA</button>
+                <button type="button" className="chip small-chip" onClick={() => copyText(captions.marketplace, "Judul marketplace")}>Salin Judul Marketplace</button>
               </div>
               <p className="hint">{captions.hashtags.join(" ")}</p>
             </div>
@@ -1020,6 +1048,10 @@ export default function App() {
     const [palette, setPalette] = useState([]);
     const [copyVariants, setCopyVariants] = useState([]);
     const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle", price: "idle", style: "idle", caption: "idle" });
+    const [studioSection, setStudioSection] = useState("foto");
+    const [videoKind, setVideoKind] = useState("youtube");
+    const [videoBusy, setVideoBusy] = useState(false);
+    const [videoFileName, setVideoFileName] = useState("");
     const [agentLog, setAgentLog] = useState([]);
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
@@ -1078,12 +1110,55 @@ export default function App() {
         logAgent("img", "☁️ Drive: link foto dipakai → " + url);
         showToast("Foto dari link Drive dipasang ke produk ✓");
       } else {
-        const url = driveId(link) || link;
+        const url = normalizeVideoUrl(link, driveId(link) ? "drive" : "");
         setForm((f) => ({ ...f, video_url: url }));
+        setVideoKind(driveId(link) ? "drive" : "link");
         logAgent("video", "🎬 Drive: link video dipakai → " + url);
         showToast("Video dari link Drive dipasang ke produk ✓");
       }
     };
+    const handleOwnVideoFile = async (file) => {
+      if (!file) return;
+      if (!file.type?.startsWith("video/") && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || "")) {
+        showToast("File harus berupa video ya 🎬"); return;
+      }
+      setVideoBusy(true);
+      setVideoFileName(file.name);
+      try {
+        if (isSupabaseConfigured) {
+          const res = await uploadMediaToDrive(file);
+          if (res?.ok) {
+            setForm((f) => ({ ...f, video_url: res.url }));
+            setVideoKind("file");
+            showToast("🎬 Video Anda tersimpan & dipasang ke produk ✓");
+            logAgent("video", `🎬 Video sendiri tersimpan di Drive Aplikasi: "${file.name}"`);
+            loadDrive();
+            return;
+          }
+          showToast("Upload video gagal — coba lagi, atau tempel link video publik");
+          logAgent("video", "🎬 Video sendiri: upload gagal — " + res?.error);
+        } else if (file.size <= 2.5 * 1024 * 1024) {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = reject;
+            r.readAsDataURL(file);
+          });
+          setForm((f) => ({ ...f, video_url: dataUrl }));
+          setVideoKind("file");
+          showToast("🎬 Video dipasang ke produk (tersimpan di perangkat ini) ✓");
+          logAgent("video", `🎬 Video sendiri "${file.name}" (${(file.size / 1048576).toFixed(1)} MB) dipasang langsung ke produk`);
+        } else {
+          showToast("Berkas terlalu besar untuk mode lokal — unggah lewat Drive Aplikasi di bawah, lalu pakai linknya");
+          logAgent("video", `🎬 Video "${file.name}" terlalu besar untuk mode lokal — unggah ke Drive Aplikasi / hubungkan Supabase, lalu tempel link publiknya`);
+        }
+      } catch {
+        showToast("Gagal membaca berkas video — coba file lain");
+      } finally {
+        setVideoBusy(false);
+      }
+    };
+
     const deleteDriveItem = async (f) => {
       const res = await deleteDriveFile(f.path);
       if (res.ok) { loadDrive(); showToast("Berkas dihapus dari Drive aplikasi"); }
@@ -1143,7 +1218,9 @@ export default function App() {
       const caps = generateCaptions({ ...f, brand: brandOf(f) }, st);
       setCaptionScan(caps);
       setForm((prev) => ({ ...prev, description: prev.description || caps.description }));
+      setStudioSection("teks");
       logAgent("caption", `📣 Agen Caption: caption IG/WA + judul marketplace dibuat (${caps.hashtags.length} hashtag, style ${st.label})`);
+      showToast("📣 Caption siap — salin di tab Teks & Caption");
       return caps;
     };
     // ── 📦 Upload Massal: banyak foto sekaligus → dikenali → dikelompokkan ──
@@ -1195,25 +1272,31 @@ export default function App() {
     };
 
     const processBulkFiles = async (fileList) => {
-      const files = [...(fileList || [])].filter((f) => f.type.startsWith("image/"));
+      const files = [...(fileList || [])].filter((f) => f.type?.startsWith("image/") || /\.(jpe?g|png|webp|gif|avif|heic)$/i.test(f.name || ""));
       if (!files.length) { showToast("Pilih foto produk dulu ya 📸"); return; }
       setBulkBusy(true);
-      let done = 0;
-      for (const file of files) {
-        const placeholder = { id: "bulk-" + Math.random().toString(36).slice(2, 9), file, preview: "", status: "memproses", include: true, name: prettifyFileName(file.name) || "Memproses…", brand_slug: "", category: "Lifestyle", style: "", colorway: "", price: "", original_price: "", badge: "BARU", material: "", video_url: "", note: "⏳ Sedang dikenali…" };
-        setBulkItems((prev) => [...prev, placeholder]);
-        setBulkProgress(`Mengenali foto ${done + 1} dari ${files.length}…`);
+      const placeholders = files.map((file) => ({
+        id: "bulk-" + Math.random().toString(36).slice(2, 9), file, preview: "", status: "memproses", include: true,
+        name: prettifyFileName(file.name) || "Memproses…", brand_slug: "", category: "Lifestyle", style: "", colorway: "",
+        price: "", original_price: "", badge: "BARU", material: "", video_url: "", note: "⏳ Sedang dikenali…",
+      }));
+      setBulkItems((prev) => [...prev, ...placeholders]);
+      let done = 0, failed = 0;
+      for (let idx = 0; idx < files.length; idx++) {
+        const placeholder = placeholders[idx];
+        setBulkProgress(`Mengenali foto ${idx + 1} dari ${files.length}…`);
         try {
-          const item = await analyzeBulkFile(file);
-          setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? item : it)));
+          const item = await analyzeBulkFile(files[idx]);
+          setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
+          done++;
         } catch {
+          failed++;
           setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: "⚠️ Gagal membaca foto ini" } : it)));
         }
-        done++;
       }
       setBulkBusy(false); setBulkProgress("");
-      showToast(`✓ ${done} foto dikenali & dikelompokkan — periksa, lalu Simpan Semua ke Etalase`);
-      logAgent(null, `📦 Upload Massal: ${done} foto dikenali (merk, model, tipe, style) & dikelompokkan`);
+      showToast(failed ? `✓ ${done} foto dikenali · ${failed} gagal — periksa daftarnya di bawah` : `✓ ${done} foto dikenali & dikelompokkan — lengkapi harga lalu Simpan Semua ke Etalase`);
+      logAgent(null, `📦 Upload Massal: ${done} foto dikenali (merk, model, tipe, style) & dikelompokkan${failed ? `, ${failed} gagal dibaca` : ""}`);
     };
 
     const updateBulkItem = (id, patch) => setBulkItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
@@ -1235,8 +1318,9 @@ export default function App() {
           if (isSupabaseConfigured && item.file) { try { const up = await uploadMediaToDrive(item.file); if (up?.url) imageUrl = up.url; } catch {} }
           if (!imageUrl) imageUrl = item.preview || null;
           const caps = generateCaptions({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material, price: Number(item.price) || 0, video_url: item.video_url }, styleLabel(style));
-          const videoUrl = item.video_url || "";
+          const videoUrl = normalizeVideoUrl(item.video_url || "");
           const row = {
+            brand_slug: item.brand_slug || "", brand: brand?.name || item.brand_slug || "",
             name: item.name, slug: slugify(item.name) + "-" + Date.now().toString().slice(-5) + "-" + Math.floor(Math.random() * 99),
             category: item.category, price: Number(item.price) || 0, original_price: Number(item.original_price) || null,
             image_url: imageUrl, gallery: imageUrl ? [imageUrl] : [],
@@ -1770,32 +1854,42 @@ export default function App() {
       const vars = genCopies(f);
       setCopyVariants(vars);
       setForm((prev) => ({ ...prev, description: prev.description || vars[0] }));
+      setStudioSection("teks");
       logAgent("copy", `✍️ Agen Copywriter membuat ${vars.length} varian deskripsi — klik varian untuk memakai`);
+      showToast("✍️ Deskripsi siap — pilih variannya di tab Teks & Caption");
     };
 
-    // ── 🎬 Agen Video: pastikan produk punya link video ──
+    // ── 🎬 Agen Video: pastikan produk punya video review yang bisa diputar ──
     const runVideoAgent = async (f = form) => {
       runAgent("video");
-      if (f.video_url && !f.video_url.includes("youtube.com/results")) {
-        logAgent("video", youtubeId(f.video_url)
-          ? `🎬 Agen Video: link YouTube valid (ID ${youtubeId(f.video_url)}) — akan ter-embed otomatis di halaman produk`
-          : "🎬 Agen Video: video dari Drive Aplikasi tersimpan, akan tampil di halaman produk");
-        return f;
+      setStudioSection("simpan");
+      const src = videoSource(f.video_url || "");
+      if (src.kind !== "none" && src.externalUrl) {
+        const canonical = normalizeVideoUrl(src.externalUrl, src.kind === "file" ? "file" : src.kind) || src.externalUrl;
+        if (canonical !== f.video_url) setForm((prev) => ({ ...prev, video_url: canonical }));
+        logAgent("video", src.isEmbed
+          ? `🎬 Agen Video: video ${src.label} valid — akan diputar langsung di halaman produk`
+          : `🎬 Agen Video: video ${src.label} tersimpan — tombol tonton membuka sumber aslinya`);
+        showToast(`🎬 Video ${src.label} siap di halaman produk ✓`);
+        return { ...f, video_url: canonical };
       }
+      if (f.video_url) setForm((prev) => ({ ...prev, video_url: "" }));
       // cari berkas video produk ini di ☁️ Drive Aplikasi (folder videos/)
       let files = driveFiles;
       if (!files?.length) { try { files = await listDriveFiles(); } catch { files = []; } }
       const tokens = `${brandOf(f)} ${f.name || ""}`.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
-      const vids = (files || []).filter((fl) => fl.kind === "video" || /\.(mp4|webm|mov)$/i.test(fl.name || ""));
+      const vids = (files || []).filter((fl) => fl.kind === "video" || /\.(mp4|webm|mov|m4v)$/i.test(fl.name || ""));
       const match = vids.find((fl) => { const n = (fl.name || "").toLowerCase(); return tokens.length > 0 && tokens.every((t) => n.includes(t)); })
         || vids.find((fl) => { const n = (fl.name || "").toLowerCase(); return tokens.some((t) => n.includes(t)); });
       if (match?.url) {
-        setForm((prev) => ({ ...prev, video_url: match.url }));
+        const url = normalizeVideoUrl(match.url);
+        setForm((prev) => ({ ...prev, video_url: url }));
+        setVideoKind("file");
         logAgent("video", `🎬 Agen Video: video ditemukan di Drive Aplikasi — "${match.name}"`);
-        return { ...f, video_url: match.url };
+        return { ...f, video_url: url };
       }
-      if (f.video_url?.includes("youtube.com/results")) setForm((prev) => ({ ...prev, video_url: "" }));
-      logAgent("video", "🎬 Agen Video: belum ada video produk ini di ☁️ Drive Aplikasi — upload videonya di panel Drive Aplikasi dengan nama berisi merk & model (mis. “nike-dunk-review.mp4”), lalu jalankan lagi");
+      logAgent("video", "🎬 Agen Video: belum ada video — pilih sumbernya di tab Data & Simpan (YouTube, TikTok, Drive, atau berkas video sendiri), atau unggah ke Drive Aplikasi dengan nama berisi merk & model (mis. \u201cnike-dunk-review.mp4\u201d) lalu jalankan lagi");
+      showToast("🎬 Belum ada video — pilih sumbernya di Data & Simpan");
       return { ...f, video_url: "" };
     };
 
@@ -1838,7 +1932,7 @@ export default function App() {
         logAgent("img", "📸 Foto dari tautan dipakai");
       } else {
         generateImage(f0);
-        logAgent("img", "📸 Agen Gambar: tidak ada foto — membuat gambar AI (preview muncul di panel generator)");
+        logAgent("img", "📸 Agen Gambar: tidak ada foto — membuat gambar AI (preview muncul di tab Gambar Etalase)");
         f1 = { ...f1, image_url: "__GENERATING__" };
       }
       await sleep(300);
@@ -1868,8 +1962,9 @@ export default function App() {
       // 5) Agen Caption (dari hasil kerja semua agen di atas)
       await runCaptionAgent({ ...fMeta, brand: brands.find((b) => b.slug === (fStyled.brand_slug || fMeta.brand_slug))?.name || fMeta.brand, style: fStyled.style || fMeta.style || "" });
       await sleep(250);
-      logAgent(null, "✅ Semua agen selesai! Form terisi otomatis (merk, style, kategori, caption, video) — periksa, lalu klik “Simpan & Pasang di Etalase”. Caption siap disalin di panel Agen Caption.");
-      showToast("🤖 Semua agen AI selesai — periksa form lalu simpan ke etalase");
+      setStudioSection("simpan");
+      logAgent(null, "✅ Semua agen selesai! Form terisi otomatis (merk, style, kategori, caption, video) — periksa di tab Data & Simpan, lalu klik “Simpan & Pasang di Etalase”. Caption siap disalin di tab Teks & Caption.");
+      showToast("🤖 Semua agen AI selesai — periksa di Data & Simpan lalu simpan ke etalase");
     };
 
     const submit = async (e) => {
@@ -1885,7 +1980,7 @@ export default function App() {
         brand_slug: form.brand_slug, brand: brand?.name || form.brand_slug, brand_name: brand?.name || form.brand_slug,
         name: form.name, category: form.category, price: Number(form.price), original_price: Number(form.original_price) || null,
         image_url: form.image_url, gallery: [form.image_url],
-        video_url: form.video_url || "",
+        video_url: normalizeVideoUrl(form.video_url || ""),
         video_title: `Review ${form.name}`, description: form.description,
         material: form.material, colorway: form.colorway, tags,
         rating: 5.0, sold: 0, badge: form.badge || "BARU", style: detectedStyle, is_new: true, is_featured: false,
@@ -1906,7 +2001,7 @@ export default function App() {
         setBusy(false);
         if (res.ok) {
           showToast("✓ Produk tersimpan & tampil di Etalase!");
-          setForm(init); setPalette([]); setCopyVariants([]);
+          setForm(init); setPalette([]); setCopyVariants([]); setVideoFileName("");
           const { products: np } = await fetchProducts();
           setProducts((cur) => [...np.products, ...cur.filter((c) => String(c.id).startsWith("local-"))]);
           logAgent(null, "🏪 Produk baru dipasang di Etalase dari Supabase");
@@ -1919,7 +2014,7 @@ export default function App() {
       const all = [local, ...ls.get("sk-custom-products", [])];
       ls.set("sk-custom-products", all);
       setProducts((cur) => [local, ...cur]);
-      setForm(init); setPalette([]); setCopyVariants([]); setBusy(false);
+      setForm(init); setPalette([]); setCopyVariants([]); setVideoFileName(""); setBusy(false);
       logAgent(null, "🏪 Produk baru dipasang di Etalase (lokal) — buka tab Etalase untuk melihatnya");
       showToast("✓ Produk baru otomatis tampil di Etalase 🏪 (mode lokal)");
     };
@@ -1944,16 +2039,129 @@ export default function App() {
           <div className="ai-head">
             <div>
               <h3>🤖 AI Studio — Multi-Agen Pembuat Produk</h3>
-              <p>Delapan agen bekerja untuk membantumu: <strong>Agen Gambar</strong> membuat & memeriksa foto, <strong>Agen Pengenal Merk</strong> mengenali merk dari logo dan tulisan pada foto, <strong>Agen Pengenal Style</strong> mengelompokkan produk sesuai gayanya (Lifestyle, Streetwear, Running, Skate, Klasik, Smart, Chunky, Lokal), <strong>Agen Pembanding Harga</strong> mencari harga pasar di marketplace, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Caption</strong> membuat teks promosi siap bagikan, <strong>Agen Video</strong> menyiapkan link video, dan <strong>Agen Katalog</strong> merapikan kategori & kata kunci. Upload satu foto → produk dikenali → isian produk terisi untukmu → sekali simpan langsung tampil di <strong>Etalase</strong>. Punya banyak foto sekaligus? Pakai <strong>Upload Massal</strong> di bawah — semua foto dikenali & dikelompokkan sendiri.</p>
+              <p>Empat langkah sederhana: <strong>1)</strong> unggah foto (satu atau banyak sekaligus), <strong>2)</strong> biarkan agen membantu mengisi data, <strong>3)</strong> buat gambar etalase bila perlu, <strong>4)</strong> lengkapi data lalu simpan. Hanya satu kelompok yang terbuka dalam satu waktu agar halaman tetap ringkas.</p>
             </div>
             <button type="button" className="btn-ai-run" onClick={runAllAgents}>🚀 Jalankan Semua Agen</button>
           </div>
-          <div className="agent-grid">
+
+          <div className="studio-tabs" role="tablist" aria-label="Kelompok AI Studio">
+            {[["foto", "📸 Foto Produk"], ["bantu", "🤖 Bantu Otomatis"], ["gambar", "✨ Gambar Etalase"], ["teks", "✍️ Teks & Caption"], ["simpan", "💾 Data & Simpan"]].map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={studioSection === key} className={`studio-tab ${studioSection === key ? "on" : ""}`} onClick={() => setStudioSection(key)}>{label}{key === "bantu" && bulkItems.length > 0 ? ` (${bulkItems.length})` : ""}</button>
+            ))}
+          </div>
+
+          {studioSection === "foto" && (
+            <>
+<div className="ai-panel">
+              <h4>📸 1 · Foto Produk</h4>
+              <label className={`dropzone ${dragOver ? "over" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); handleImageFile(e.dataTransfer.files?.[0]); }}>
+                <input type="file" accept="image/*" hidden onChange={(e) => handleImageFile(e.target.files?.[0])} />
+                <span className="dz-emoji">📸</span>
+                <strong>Seret & letakkan foto di sini, atau ketuk untuk memilih</strong>
+                <small>Foto otomatis dikompres, dikenali warnanya secara otomatis, dan tampil di <strong>Etalase</strong> begitu produk disimpan.</small>
+              </label>
+              {form.image_url.startsWith("data:") && <img className="upload-thumb" src={form.image_url} alt="Foto upload" />}
+{palette.length > 0 && (
+                <div>
+                  <span className="chip-label">Palet warna terdeteksi:</span>
+                  <div className="palette-row">
+                    {palette.map((hex) => (
+                      <button key={hex} type="button" className="palette-chip" onClick={() => { setForm((f) => ({ ...f, colorway: colorNameID(hex) })); showToast("Colorway diisi: " + colorNameID(hex)); }}>
+                        <span style={{ background: hex }} />{hex}<small>{colorNameID(hex)}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {(brandScan?.candidates?.[0] || styleScan?.[0] || captionScan || priceScan) && (
+                <div className="studio-hints">
+                  <span className="chip-label">🔎 Hasil analisis foto:</span>
+                  {brandScan?.candidates?.[0] && <button type="button" className="chip small-chip" onClick={() => setStudioSection("bantu")}>Merk: {brandScan.candidates[0].name} ({brandScan.candidates[0].confidence}%) — lihat detail</button>}
+                  {styleScan?.[0] && <button type="button" className="chip small-chip" onClick={() => setStudioSection("bantu")}>{styleScan[0].emoji} {styleScan[0].label} — lihat detail</button>}
+                  {priceScan && <button type="button" className="chip small-chip" onClick={() => setStudioSection("bantu")}>💰 Pembanding harga — lihat</button>}
+                  {captionScan && <button type="button" className="chip small-chip" onClick={() => setStudioSection("teks")}>📣 Caption siap — lihat & salin</button>}
+                </div>
+              )}
+            </div>
+<div className="bulk-panel">
+            <h4>📦 Upload Massal — Banyak Foto Sekaligus</h4>
+            <p className="hint">Pilih banyak foto produk sekaligus. Setiap foto dikenali merk, model, tipe & gayanya, lalu langsung dikelompokkan per style. Periksa isian tiap kartu, lengkapi harga, lalu simpan semuanya ke etalase dalam sekali klik.</p>
+            <label className={`dropzone ${bulkDrag ? "over" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setBulkDrag(true); }}
+              onDragLeave={() => setBulkDrag(false)}
+              onDrop={(e) => { e.preventDefault(); setBulkDrag(false); processBulkFiles(e.dataTransfer.files); }}>
+              <input type="file" accept="image/*" multiple hidden onChange={(e) => { const picked = e.target.files; e.target.value = ""; processBulkFiles(picked); }} />
+              <span className="dz-emoji">📦</span>
+              <strong>Seret banyak foto ke sini, atau ketuk untuk memilih banyak foto</strong>
+              <small>Semua foto dikenali satu per satu — merk, model, tipe, warna & style-nya terisi otomatis. Di HP: ketuk banyak foto sekaligus (centang biru), lalu ketuk <strong>Selesai</strong>.</small>
+            </label>
+            {bulkBusy && <p className="hint">⏳ {bulkProgress || "Memproses…"}</p>}
+            {bulkItems.length > 0 && (() => {
+              const groups = {};
+              bulkItems.forEach((it) => { const k = it.style || "belum"; (groups[k] = groups[k] || []).push(it); });
+              const included = bulkItems.filter((it) => it.status === "siap" && it.include).length;
+              return (
+                <>
+                  {Object.entries(groups).map(([slug, items]) => {
+                    const st = slug === "belum" ? { emoji: "❔", label: "Belum Terdeteksi" } : styleLabel(slug);
+                    return (
+                      <div key={slug} className="bulk-group">
+                        <h5 className="bulk-group-title">{st.emoji} {st.label} <small>{items.length} produk</small></h5>
+                        <div className="bulk-grid">
+                          {items.map((it) => (
+                            <div key={it.id} className={`bulk-card ${it.status === "tersimpan" ? "saved" : ""}`}>
+                              {it.preview ? <img src={it.preview} alt={it.name} className="bulk-thumb" /> : <div className="bulk-thumb placeholder">📸</div>}
+                              <div className="bulk-fields">
+                                <label className="bulk-check"><input type="checkbox" checked={it.include} disabled={it.status !== "siap"} onChange={(e) => updateBulkItem(it.id, { include: e.target.checked })} /> {it.status === "tersimpan" ? "✓ Tersimpan" : it.status === "memproses" ? "⏳ Mengenali…" : it.status === "gagal" ? "⚠️ Gagal" : "Siap dipajang"}</label>
+                                <input value={it.name} onChange={(e) => updateBulkItem(it.id, { name: e.target.value })} placeholder="Nama produk" />
+                                <select value={it.brand_slug} onChange={(e) => updateBulkItem(it.id, { brand_slug: e.target.value })}>
+                                  <option value="">Pilih merk…</option>
+                                  {brands.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}
+                                </select>
+                                <select value={it.category} onChange={(e) => updateBulkItem(it.id, { category: e.target.value })}>
+                                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                                </select>
+                                <select value={it.style} onChange={(e) => updateBulkItem(it.id, { style: e.target.value })}>
+                                  <option value="">Style otomatis…</option>
+                                  {STYLES.map((st2) => <option key={st2.slug} value={st2.slug}>{st2.emoji} {st2.label}</option>)}
+                                </select>
+                                <input value={it.colorway} onChange={(e) => updateBulkItem(it.id, { colorway: e.target.value })} placeholder="Warna / colorway" />
+                                <input type="number" value={it.price} onChange={(e) => updateBulkItem(it.id, { price: e.target.value })} placeholder="Harga (Rp) — wajib diisi" />
+                                <input value={it.badge} onChange={(e) => updateBulkItem(it.id, { badge: e.target.value })} placeholder="Badge (BARU)" />
+                                <input value={it.video_url} onChange={(e) => updateBulkItem(it.id, { video_url: e.target.value })} placeholder="Link video review — YouTube/TikTok/Drive/MP4 (opsional)" />
+                                <small className="bulk-note">{it.note}</small>
+                                <button type="button" className="chip small-chip bulk-caption-btn" onClick={() => { const b = brands.find((x) => x.slug === it.brand_slug); const sl = it.style || classifyStyle({ name: it.name, brand: b?.name || it.brand_slug, category: it.category, colorway: it.colorway, material: it.material })[0]?.slug || "lifestyle"; updateBulkItem(it.id, { caption: generateCaptions({ ...it, brand: b?.name || it.brand_slug }, styleLabel(sl)) }); showToast("📣 Caption produk ini siap di kartunya"); }}>📣 Buatkan Caption</button>
+                                {it.caption && <><pre className="bulk-caption">{it.caption.whatsapp}</pre><button type="button" className="chip small-chip" onClick={() => copyText(it.caption.whatsapp, "Caption")}>Salin Caption</button></>}
+                              </div>
+                              <button type="button" className="bulk-remove" onClick={() => removeBulkItem(it.id)} title="Hapus dari daftar">🗑</button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="ai-row">
+                    <button type="button" className="btn-primary small" disabled={bulkBusy || included === 0} onClick={saveBulkAll}>🏪 Simpan Semua ke Etalase ({included})</button>
+                    <button type="button" className="chip" disabled={bulkBusy} onClick={() => setBulkItems([])}>🧹 Bersihkan Daftar</button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+            </>
+          )}
+
+          {studioSection === "bantu" && (
+            <>
+<div className="agent-grid compact">
             <div className="agent-card">
               <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
               {statusPill(agentStatus.img)}
-              <small>Latar studio baru dari foto upload (produk tetap sama persis) + generator gambar AI dari teks</small>
-              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar AI"}</button>
+              <small>Latar studio baru dari foto + generator gambar AI</small>
+              <button type="button" onClick={() => { setStudioSection("gambar"); generateImage(); }}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar AI"}</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
@@ -1964,7 +2172,7 @@ export default function App() {
             <div className="agent-card">
               <span className="agent-emoji">🎬</span><strong>Agen Video</strong>
               {statusPill(agentStatus.video)}
-              <small>Validasi / buat link video review otomatis</small>
+              <small>Periksa video review: YouTube, TikTok, Drive, atau berkas sendiri</small>
               <button type="button" onClick={() => runVideoAgent()}>🎬 Siapkan Video</button>
             </div>
             <div className="agent-card">
@@ -1982,13 +2190,13 @@ export default function App() {
             <div className="agent-card">
               <span className="agent-emoji">💰</span><strong>Agen Pembanding Harga</strong>
               {statusPill(agentStatus.price)}
-              <small>Cari harga produk yang sama di Tokopedia, Shopee, TikTok Shop, dll + bandingkan katalog sendiri</small>
+              <small>Harga pasar di marketplace + pembanding katalog sendiri</small>
               <button type="button" onClick={() => runPriceAgent()}>💰 Cari Harga Pembanding</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">🎨</span><strong>Agen Pengenal Style</strong>
               {statusPill(agentStatus.style)}
-              <small>Kenali gaya produk & kelompokkan: Lifestyle, Streetwear, Running, Skate, Klasik, Smart, Chunky, Lokal</small>
+              <small>Kelompokkan gaya: Lifestyle, Running, Skate, Klasik, Lokal, dll</small>
               <button type="button" onClick={() => runStyleAgent()}>🎨 Kenali Style Produk</button>
             </div>
             <div className="agent-card">
@@ -1998,9 +2206,59 @@ export default function App() {
               <button type="button" onClick={() => runCaptionAgent()}>📣 Buatkan Caption</button>
             </div>
           </div>
+              <div className="ai-panel agent-results">
+                <h4>🔎 Hasil Bantu Otomatis</h4>
+{brandBusy && <p className="hint">🔎 Agen Pengenal Merk sedang membaca logo & tulisan pada foto…</p>}
+              {brandScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">🔎 Hasil Pengenal Merk ({brandScan.method}) — ketuk untuk memakai:</span>
+                  {brandScan.ocrText && <p className="ocr-text">Teks terdeteksi pada gambar: “{brandScan.ocrText.replace(/\s+/g, " ").slice(0, 180)}”</p>}
+                  {brandScan.candidates.length ? brandScan.candidates.map((c) => (
+                    <button key={c.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, brand_slug: c.slug })); showToast(`Merk diisi: ${c.name} ✓`); logAgent("brand", `✅ Merk dipilih manual: ${c.name} (${c.confidence}%)`); }}>
+                      <span className="conf-bar"><i style={{ width: c.confidence + "%" }} /></span>
+                      <strong>{c.name}</strong><small>{c.confidence}% · {(c.matched || []).join(", ") || "warna foto"}</small>
+                    </button>
+                  )) : <p className="hint">Merk tidak dikenali dari gambar ini — coba foto yang lebih jelas (logo/merk terlihat) atau gambar hasil generate, lalu isi merk manual.</p>}
+                </div>
+              )}
+{styleScan && styleScan.length > 0 && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">🎨 Hasil Pengenal Style — ketuk untuk memakai:</span>
+                  {styleScan.slice(0, 4).map((st) => (
+                    <button key={st.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, style: st.slug })); showToast(`Style diisi: ${st.label} ✓`); logAgent("style", `✅ Style dipilih manual: ${st.label} (${st.confidence}%)`); }}>
+                      <span className="conf-bar"><i style={{ width: st.confidence + "%" }} /></span>
+                      <strong>{st.emoji} {st.label}</strong><small>{st.confidence}% · {(st.matched || []).join(", ")}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+{priceScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">💰 Hasil Agen Pembanding Harga — kata kunci: “{priceScan.query}”</span>
+                  {priceScan.bench.count > 0 ? (
+                    <p className="hint">Di katalog kita: <strong>{priceScan.bench.count} produk serupa</strong>, harga {formatIDR(priceScan.bench.min)} – {formatIDR(priceScan.bench.max)} (harga tengah <strong>{formatIDR(priceScan.bench.median)}</strong>){priceScan.bench.position ? ` · produk ini ${priceScan.bench.position}` : ""}.</p>
+                  ) : <p className="hint">Belum ada produk katalog yang serupa untuk dibandingkan.</p>}
+                  <div className="compare-grid">
+                    {priceScan.links.map((m) => (
+                      <a key={m.name} className="compare-source" href={m.url} target="_blank" rel="noreferrer" title={m.desc}><span>{m.emoji}</span>{m.name}<small>↗</small></a>
+                    ))}
+                  </div>
+                  <p className="hint">Klik sumber untuk melihat harga pasar terkini (berubah-ubah; belum tentu termasuk ongkir/promo).</p>
+                </div>
+              )}
+                {!brandScan && !styleScan?.[0] && !priceScan && <p className="hint">Hasil agen tampil di sini. Klik “🚀 Jalankan Semua Agen” di atas, atau jalankan agen satu per satu dari kartu di atas.</p>}
+              </div>
+<div className="ai-log">
+            <strong>📟 Log Aktivitas Agen</strong>
+            {agentLog.length === 0 ? <p>Belum ada aktivitas. Klik “🚀 Jalankan Semua Agen” atau gunakan tombol pada kartu agen.</p>
+              : agentLog.map((l, i) => <div key={i}>{l}</div>)}
+          </div>
+            </>
+          )}
 
-          <div className="ai-panels">
-            <div className="ai-panel">
+          {studioSection === "gambar" && (
+            <>
+<div className="ai-panel">
               <h4>✨ Generator Gambar AI</h4>
               <p className="ai-prompt-box">{buildGenPrompt(form)}</p>
               <div className="form-2col">
@@ -2039,78 +2297,14 @@ export default function App() {
                 </div>
               )}
             </div>
+            </>
+          )}
+
+          {studioSection === "teks" && (
             <div className="ai-panel">
-              <h4>📤 Upload Foto Produk → Etalase</h4>
-              <label className={`dropzone ${dragOver ? "over" : ""}`}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); handleImageFile(e.dataTransfer.files?.[0]); }}>
-                <input type="file" accept="image/*" hidden onChange={(e) => handleImageFile(e.target.files?.[0])} />
-                <span className="dz-emoji">📸</span>
-                <strong>Seret & letakkan foto di sini, atau ketuk untuk memilih</strong>
-                <small>Foto otomatis dikompres, dikenali warnanya secara otomatis, dan tampil di <strong>Etalase</strong> begitu produk disimpan.</small>
-              </label>
-              {form.image_url.startsWith("data:") && <img className="upload-thumb" src={form.image_url} alt="Foto upload" />}
-              {palette.length > 0 && (
-                <div>
-                  <span className="chip-label">Palet warna terdeteksi:</span>
-                  <div className="palette-row">
-                    {palette.map((hex) => (
-                      <button key={hex} type="button" className="palette-chip" onClick={() => { setForm((f) => ({ ...f, colorway: colorNameID(hex) })); showToast("Colorway diisi: " + colorNameID(hex)); }}>
-                        <span style={{ background: hex }} />{hex}<small>{colorNameID(hex)}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {styleScan && styleScan.length > 0 && (
-                <div className="brand-scan-result">
-                  <span className="chip-label">🎨 Hasil Pengenal Style — ketuk untuk memakai:</span>
-                  {styleScan.slice(0, 4).map((st) => (
-                    <button key={st.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, style: st.slug })); showToast(`Style diisi: ${st.label} ✓`); logAgent("style", `✅ Style dipilih manual: ${st.label} (${st.confidence}%)`); }}>
-                      <span className="conf-bar"><i style={{ width: st.confidence + "%" }} /></span>
-                      <strong>{st.emoji} {st.label}</strong><small>{st.confidence}% · {(st.matched || []).join(", ")}</small>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {captionScan && (
-                <div className="brand-scan-result">
-                  <span className="chip-label">📣 Caption dari Agen Caption — klik untuk menyalin:</span>
-                  <div className="caption-variant"><strong>Instagram:</strong><pre>{captionScan.instagram}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.instagram); showToast("Caption IG disalin ✓"); } catch {} }}>Salin Caption IG</button></div>
-                  <div className="caption-variant"><strong>WhatsApp / Katalog:</strong><pre>{captionScan.whatsapp}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.whatsapp); showToast("Caption WA disalin ✓"); } catch {} }}>Salin Caption WA</button></div>
-                  <div className="caption-variant"><strong>Judul Marketplace:</strong><pre>{captionScan.marketplace}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.marketplace); showToast("Judul marketplace disalin ✓"); } catch {} }}>Salin Judul</button></div>
-                  <div className="ai-row"><button type="button" className="chip small-chip" onClick={() => { setForm((p2) => ({ ...p2, description: captionScan.description })); showToast("Deskripsi produk diisi dari caption ✓"); }}>Pakai sebagai Deskripsi Produk</button></div>
-                </div>
-              )}
-              {priceScan && (
-                <div className="brand-scan-result">
-                  <span className="chip-label">💰 Hasil Agen Pembanding Harga — kata kunci: “{priceScan.query}”</span>
-                  {priceScan.bench.count > 0 ? (
-                    <p className="hint">Di katalog kita: <strong>{priceScan.bench.count} produk serupa</strong>, harga {formatIDR(priceScan.bench.min)} – {formatIDR(priceScan.bench.max)} (harga tengah <strong>{formatIDR(priceScan.bench.median)}</strong>){priceScan.bench.position ? ` · produk ini ${priceScan.bench.position}` : ""}.</p>
-                  ) : <p className="hint">Belum ada produk katalog yang serupa untuk dibandingkan.</p>}
-                  <div className="compare-grid">
-                    {priceScan.links.map((m) => (
-                      <a key={m.name} className="compare-source" href={m.url} target="_blank" rel="noreferrer" title={m.desc}><span>{m.emoji}</span>{m.name}<small>↗</small></a>
-                    ))}
-                  </div>
-                  <p className="hint">Klik sumber untuk melihat harga pasar terkini (berubah-ubah; belum tentu termasuk ongkir/promo).</p>
-                </div>
-              )}
-              {brandBusy && <p className="hint">🔎 Agen Pengenal Merk sedang membaca logo & tulisan pada foto…</p>}
-              {brandScan && (
-                <div className="brand-scan-result">
-                  <span className="chip-label">🔎 Hasil Pengenal Merk ({brandScan.method}) — ketuk untuk memakai:</span>
-                  {brandScan.ocrText && <p className="ocr-text">Teks terdeteksi pada gambar: “{brandScan.ocrText.replace(/\s+/g, " ").slice(0, 180)}”</p>}
-                  {brandScan.candidates.length ? brandScan.candidates.map((c) => (
-                    <button key={c.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, brand_slug: c.slug })); showToast(`Merk diisi: ${c.name} ✓`); logAgent("brand", `✅ Merk dipilih manual: ${c.name} (${c.confidence}%)`); }}>
-                      <span className="conf-bar"><i style={{ width: c.confidence + "%" }} /></span>
-                      <strong>{c.name}</strong><small>{c.confidence}% · {(c.matched || []).join(", ") || "warna foto"}</small>
-                    </button>
-                  )) : <p className="hint">Merk tidak dikenali dari gambar ini — coba foto yang lebih jelas (logo/merk terlihat) atau gambar hasil generate, lalu isi merk manual.</p>}
-                </div>
-              )}
-              {copyVariants.length > 0 && (
+              <h4>✍️ Teks & Caption</h4>
+              <p className="hint" style={{ marginTop: 0 }}>Deskripsi dan caption untuk produk yang sedang diisi. Klik “📣 Buatkan Caption” / “✍️ Buatkan Deskripsi” di tab Bantu Otomatis, atau otomatis setelah upload foto.</p>
+{copyVariants.length > 0 && (
                 <div>
                   <span className="chip-label">Varian deskripsi dari Agen Copywriter (klik untuk pakai):</span>
                   {copyVariants.map((v, i) => (
@@ -2118,17 +2312,74 @@ export default function App() {
                   ))}
                 </div>
               )}
+{captionScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">📣 Caption dari Agen Caption — klik untuk menyalin:</span>
+                  <div className="caption-variant"><strong>Instagram:</strong><pre>{captionScan.instagram}</pre><button type="button" className="chip small-chip" onClick={() => copyText(captionScan.instagram, "Caption Instagram")}>Salin Caption IG</button></div>
+                  <div className="caption-variant"><strong>WhatsApp / Katalog:</strong><pre>{captionScan.whatsapp}</pre><button type="button" className="chip small-chip" onClick={() => copyText(captionScan.whatsapp, "Caption WhatsApp")}>Salin Caption WA</button></div>
+                  <div className="caption-variant"><strong>Judul Marketplace:</strong><pre>{captionScan.marketplace}</pre><button type="button" className="chip small-chip" onClick={() => copyText(captionScan.marketplace, "Judul marketplace")}>Salin Judul</button></div>
+                  <div className="ai-row"><button type="button" className="chip small-chip" onClick={() => { setForm((p2) => ({ ...p2, description: captionScan.description })); showToast("Deskripsi produk diisi dari caption ✓"); }}>Pakai sebagai Deskripsi Produk</button></div>
+                </div>
+              )}
+              {!captionScan && copyVariants.length === 0 && <p className="hint">Belum ada teks — jalankan Agen Caption / Copywriter di tab Bantu Otomatis.</p>}
             </div>
-          </div>
+          )}
 
-          <div className="ai-log">
-            <strong>📟 Log Aktivitas Agen</strong>
-            {agentLog.length === 0 ? <p>Belum ada aktivitas. Klik “🚀 Jalankan Semua Agen” atau gunakan tombol pada kartu agen.</p>
-              : agentLog.map((l, i) => <div key={i}>{l}</div>)}
-          </div>
+          {studioSection === "simpan" && (
+            <>
+<form className="admin-form" onSubmit={submit}>
+            <h3>➕ Tambah Produk Baru → Otomatis ke Etalase 🏪</h3>
+            <label>Nama produk *<input value={form.name} onChange={set("name")} placeholder="cth. Nike Air Max Pulse" required /></label>
+            <div className="form-2col">
+              <label>Merk<select value={form.brand_slug} onChange={set("brand_slug")}>{brands.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}</select></label>
+              <label>Kategori<select value={form.category} onChange={set("category")}>{CATEGORIES.filter(c => c !== "Semua").map((c) => <option key={c}>{c}</option>)}</select></label>
+            </div>
+            <div className="form-2col">
+              <label>Harga (Rp) *<input type="number" min="0" value={form.price} onChange={set("price")} placeholder="1499000" required /></label>
+              <label>Harga coret (Rp)<input type="number" min="0" value={form.original_price} onChange={set("original_price")} placeholder="1799000" /></label>
+            </div>
+            <div className="form-2col">
+              <label>Material<input value={form.material} onChange={set("material")} placeholder="cth. Kulit + mesh" /></label>
+              <label>Colorway / Warna<input value={form.colorway} onChange={set("colorway")} placeholder="cth. Hitam / Gum" /></label>
+            </div>
+            <label>Badge etalase<input value={form.badge} onChange={set("badge")} placeholder="BARU / -20% / LOKAL FAVORIT 🇮🇩" /></label>
+            <label>Style (gaya produk)<select value={form.style} onChange={set("style")}>
+              <option value="">Otomatis — deteksi Agen Style</option>
+              {STYLES.map((st) => <option key={st.slug} value={st.slug}>{st.emoji} {st.label}</option>)}
+            </select></label>
+            <label>URL Foto Produk *<input value={form.image_url} onChange={set("image_url")} placeholder="https://… — atau upload / generate di AI Studio di atas" required /></label>
+            <div className="video-source-field">
+              <span className="chip-label">🎬 Video Review Produk</span>
+              <div className="video-source-options" role="radiogroup" aria-label="Sumber video review">
+                {[["youtube", "▶️ YouTube"], ["tiktok", "🎵 TikTok"], ["drive", "☁️ Google Drive"], ["link", "🔗 Tautan Lain"], ["file", "📁 Berkas Sendiri"]].map(([v, l]) => (
+                  <button key={v} type="button" className={`chip small-chip ${videoKind === v ? "on" : ""}`} onClick={() => setVideoKind(v)}>{l}</button>
+                ))}
+              </div>
+              {videoKind === "file" ? (
+                <>
+                  <label className="chip drive-upload">🎬 Pilih Berkas Video<input type="file" accept="video/*,.mp4,.webm,.mov,.m4v" hidden disabled={videoBusy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; handleOwnVideoFile(f); }} /></label>
+                  {videoBusy && <span className="hint">⏳ Menyiapkan video…</span>}
+                  {videoFileName && !videoBusy && <span className="hint">📁 {videoFileName}</span>}
+                  <small className="hint">Tersimpan di Drive Aplikasi bila database terhubung; tanpa database, berkas kecil (maks ±2,5 MB) dipasang langsung.</small>
+                </>
+              ) : (
+                <label>{videoKind === "youtube" ? "Link YouTube" : videoKind === "tiktok" ? "Link TikTok" : videoKind === "drive" ? "Link Google Drive" : "Link video"}
+                  <input value={form.video_url} onChange={(e) => { setForm((f) => ({ ...f, video_url: e.target.value })); setVideoFileName(""); }}
+                    placeholder={videoKind === "youtube" ? "https://www.youtube.com/watch?v=… atau youtu.be/…" : videoKind === "tiktok" ? "https://www.tiktok.com/@akun/video/… atau vm.tiktok.com/…" : videoKind === "drive" ? "https://drive.google.com/file/d/…" : "https://… (YouTube, TikTok, Vimeo, Drive, atau .mp4)"} />
+                </label>
+              )}
+              {form.video_url && (() => { const s = videoSource(form.video_url); return s.kind !== "none" ? <p className="hint">Sumber terdeteksi: <strong>{s.label}</strong>{s.isEmbed ? " — akan diputar langsung di halaman produk" : s.isDirect ? " — berkas video sendiri, diputar langsung di halaman produk" : " — tombol tonton membuka sumber aslinya"}</p> : <p className="hint">Link belum dikenali — periksa lagi penulisannya ya.</p>; })()}
+              {form.video_url && videoSource(form.video_url).isDirect && <video className="direct-video admin-video-preview" src={form.video_url} controls playsInline preload="metadata" />}
+            </div>
+            <label>Deskripsi<textarea value={form.description} onChange={set("description")} rows="3" placeholder="Ceritakan keunggulan sepatu ini… (atau minta Agen Copywriter)" /></label>
+            <button className="btn-primary" disabled={busy}>{busy ? "Menyimpan…" : "💾 Simpan & Pasang di Etalase 🏪"}</button>
+            <p className="hint">Status database: {isSupabaseConfigured ? "🟢 Database terhubung" : "🟡 Mode bawaan/lokal"}. Produk dari form ini <strong>otomatis muncul paling depan di Etalase & Beranda</strong>.</p>
+          </form>
+            </>
+          )}
         </div>
 
-        <div className="admin-grid settings-grid">
+<div className="admin-grid settings-grid">
           <form className="admin-form" onSubmit={(e) => { e.preventDefault(); setConfig({ ...cfgForm, shippingFlat: Number(cfgForm.shippingFlat) || 0, freeThreshold: Number(cfgForm.freeThreshold) || 500000 }); showToast("✓ Pengaturan toko disimpan"); }}>
             <h3>⚙️ Pengaturan Toko</h3>
             <label>Nomor WhatsApp toko<input value={cfgForm.wa} onChange={(e) => setCfgForm((f) => ({ ...f, wa: e.target.value }))} placeholder="081234567890 (otomatis jadi 62…)" inputMode="tel" /></label>
@@ -2169,96 +2420,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="admin-grid">
-          <div className="bulk-panel">
-            <h4>📦 Upload Massal — Banyak Foto Sekaligus</h4>
-            <p className="hint">Pilih banyak foto produk sekaligus. Setiap foto dikenali merk, model, tipe & gayanya, lalu langsung dikelompokkan per style. Periksa isian tiap kartu, lengkapi harga, lalu simpan semuanya ke etalase dalam sekali klik.</p>
-            <label className={`dropzone ${bulkDrag ? "over" : ""}`}
-              onDragOver={(e) => { e.preventDefault(); setBulkDrag(true); }}
-              onDragLeave={() => setBulkDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setBulkDrag(false); processBulkFiles(e.dataTransfer.files); }}>
-              <input type="file" accept="image/*" multiple hidden onChange={(e) => processBulkFiles(e.target.files)} />
-              <span className="dz-emoji">📦</span>
-              <strong>Seret banyak foto ke sini, atau ketuk untuk memilih banyak foto</strong>
-              <small>Semua foto dikenali satu per satu — merk, model, tipe, warna & style-nya terisi otomatis.</small>
-            </label>
-            {bulkBusy && <p className="hint">⏳ {bulkProgress || "Memproses…"}</p>}
-            {bulkItems.length > 0 && (() => {
-              const groups = {};
-              bulkItems.forEach((it) => { const k = it.style || "belum"; (groups[k] = groups[k] || []).push(it); });
-              const included = bulkItems.filter((it) => it.status === "siap" && it.include).length;
-              return (
-                <>
-                  {Object.entries(groups).map(([slug, items]) => {
-                    const st = slug === "belum" ? { emoji: "❔", label: "Belum Terdeteksi" } : styleLabel(slug);
-                    return (
-                      <div key={slug} className="bulk-group">
-                        <h5 className="bulk-group-title">{st.emoji} {st.label} <small>{items.length} produk</small></h5>
-                        <div className="bulk-grid">
-                          {items.map((it) => (
-                            <div key={it.id} className={`bulk-card ${it.status === "tersimpan" ? "saved" : ""}`}>
-                              {it.preview ? <img src={it.preview} alt={it.name} className="bulk-thumb" /> : <div className="bulk-thumb placeholder">📸</div>}
-                              <div className="bulk-fields">
-                                <label className="bulk-check"><input type="checkbox" checked={it.include} disabled={it.status !== "siap"} onChange={(e) => updateBulkItem(it.id, { include: e.target.checked })} /> {it.status === "tersimpan" ? "✓ Tersimpan" : it.status === "memproses" ? "⏳ Mengenali…" : it.status === "gagal" ? "⚠️ Gagal" : "Siap dipajang"}</label>
-                                <input value={it.name} onChange={(e) => updateBulkItem(it.id, { name: e.target.value })} placeholder="Nama produk" />
-                                <select value={it.brand_slug} onChange={(e) => updateBulkItem(it.id, { brand_slug: e.target.value })}>
-                                  <option value="">Pilih merk…</option>
-                                  {brands.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}
-                                </select>
-                                <select value={it.category} onChange={(e) => updateBulkItem(it.id, { category: e.target.value })}>
-                                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                                </select>
-                                <select value={it.style} onChange={(e) => updateBulkItem(it.id, { style: e.target.value })}>
-                                  <option value="">Style otomatis…</option>
-                                  {STYLES.map((st2) => <option key={st2.slug} value={st2.slug}>{st2.emoji} {st2.label}</option>)}
-                                </select>
-                                <input value={it.colorway} onChange={(e) => updateBulkItem(it.id, { colorway: e.target.value })} placeholder="Warna / colorway" />
-                                <input type="number" value={it.price} onChange={(e) => updateBulkItem(it.id, { price: e.target.value })} placeholder="Harga (Rp) — wajib diisi" />
-                                <input value={it.badge} onChange={(e) => updateBulkItem(it.id, { badge: e.target.value })} placeholder="Badge (BARU)" />
-                                <small className="bulk-note">{it.note}</small>
-                              </div>
-                              <button type="button" className="bulk-remove" onClick={() => removeBulkItem(it.id)} title="Hapus dari daftar">🗑</button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <div className="ai-row">
-                    <button type="button" className="btn-primary small" disabled={bulkBusy || included === 0} onClick={saveBulkAll}>🏪 Simpan Semua ke Etalase ({included})</button>
-                    <button type="button" className="chip" disabled={bulkBusy} onClick={() => setBulkItems([])}>🧹 Bersihkan Daftar</button>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-          <form className="admin-form" onSubmit={submit}>
-            <h3>➕ Tambah Produk Baru → Otomatis ke Etalase 🏪</h3>
-            <label>Nama produk *<input value={form.name} onChange={set("name")} placeholder="cth. Nike Air Max Pulse" required /></label>
-            <div className="form-2col">
-              <label>Merk<select value={form.brand_slug} onChange={set("brand_slug")}>{brands.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}</select></label>
-              <label>Kategori<select value={form.category} onChange={set("category")}>{CATEGORIES.filter(c => c !== "Semua").map((c) => <option key={c}>{c}</option>)}</select></label>
-            </div>
-            <div className="form-2col">
-              <label>Harga (Rp) *<input type="number" min="0" value={form.price} onChange={set("price")} placeholder="1499000" required /></label>
-              <label>Harga coret (Rp)<input type="number" min="0" value={form.original_price} onChange={set("original_price")} placeholder="1799000" /></label>
-            </div>
-            <div className="form-2col">
-              <label>Material<input value={form.material} onChange={set("material")} placeholder="cth. Kulit + mesh" /></label>
-              <label>Colorway / Warna<input value={form.colorway} onChange={set("colorway")} placeholder="cth. Hitam / Gum" /></label>
-            </div>
-            <label>Badge etalase<input value={form.badge} onChange={set("badge")} placeholder="BARU / -20% / LOKAL FAVORIT 🇮🇩" /></label>
-            <label>Style (gaya produk)<select value={form.style} onChange={set("style")}>
-              <option value="">Otomatis — deteksi Agen Style</option>
-              {STYLES.map((st) => <option key={st.slug} value={st.slug}>{st.emoji} {st.label}</option>)}
-            </select></label>
-            <label>URL Foto Produk *<input value={form.image_url} onChange={set("image_url")} placeholder="https://… — atau upload / generate di AI Studio di atas" required /></label>
-            <label>Link Video (YouTube)<input value={form.video_url} onChange={set("video_url")} placeholder="https://www.youtube.com/watch?v=… — atau klik agen video" /></label>
-            <label>Deskripsi<textarea value={form.description} onChange={set("description")} rows="3" placeholder="Ceritakan keunggulan sepatu ini… (atau minta Agen Copywriter)" /></label>
-            <button className="btn-primary" disabled={busy}>{busy ? "Menyimpan…" : "💾 Simpan & Pasang di Etalase 🏪"}</button>
-            <p className="hint">Status database: {isSupabaseConfigured ? "🟢 Database terhubung" : "🟡 Mode bawaan/lokal"}. Produk dari form ini <strong>otomatis muncul paling depan di Etalase & Beranda</strong>.</p>
-          </form>
-          <div className="admin-info">
+<div className="admin-info">
             <h3>📦 Produk Tambahan Anda ({custom.length}) 🏪</h3>
             {custom.length === 0 ? <p className="hint">Belum ada. Produk dari form ini langsung muncul di <strong>Etalase</strong> (upload terbaru dipajang paling depan), beranda & pencarian.</p> :
               custom.map((p) => (
@@ -2269,7 +2431,6 @@ export default function App() {
                 </div>
               ))}
           </div>
-        </div>
 
         {/* ─────── ☁️ DRIVE APLIKASI + INVOICE ─────── */}
         <div className="drive-panel">
