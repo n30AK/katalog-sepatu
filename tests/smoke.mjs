@@ -156,8 +156,9 @@ console.log("== Path relatif GitHub Pages ==");
 
 console.log("== Generator sadar foto upload ==");
 ok(app.includes("frameUploadedImage"), "bingkai foto upload dirapikan tanpa mengubah produk");
+ok(app.includes("studioFromUpload"), "generator membuat latar studio baru dari foto upload");
+ok(app.includes("Latar Studio Baru dari Foto"), "label Latar Studio Baru dari Foto ada");
 ok(!app.includes("tryImg2Img"), "AI img2img dibuang — produk tidak diubah AI");
-ok(app.includes("Rapikan Bingkai Foto"), "label Rapikan Bingkai Foto ada");
 ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk mode lokal");
 ok(app.includes("saveLocalBulk"), "Upload Massal punya jalur simpan lokal");
 ok(!app.includes("deteksi palet warna</small>"), "istilah palet hilang dari kartu agen");

@@ -1487,21 +1487,101 @@ export default function App() {
       img.onerror = reject;
       img.src = src;
     });
+    // 🏪 Latar studio BARU dari foto upload: produk dipertahankan persis pikselnya
+    // (hanya latar belakang yang diganti suasana studio etalase; warna mirip-latar
+    // di dalam produk aman karena hanya latar yang tersambung ke tepi yang dibuang).
+    const studioFromUpload = (src, style = "Studio Catalog") => new Promise((resolve, reject) => {
+      const img = new Image();
+      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const natW = img.naturalWidth, natH = img.naturalHeight;
+          if (!natW || !natH) { reject(new Error("ukuran foto tidak terbaca")); return; }
+          const base = document.createElement("canvas"); base.width = natW; base.height = natH;
+          const bx = base.getContext("2d", { willReadFrequently: true });
+          bx.drawImage(img, 0, 0);
+          const imageData = bx.getImageData(0, 0, natW, natH);
+          const data = imageData.data;
+          const cornerAvg = (cx0, cy0) => { let r = 0, g = 0, b = 0, n = 0; for (let y = cy0; y < cy0 + 6 && y < natH; y++) for (let x = cx0; x < cx0 + 6 && x < natW; x++) { const i = (y * natW + x) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; } return n ? [r / n, g / n, b / n] : [255, 255, 255]; };
+          const cs = [cornerAvg(0, 0), cornerAvg(natW - 6, 0), cornerAvg(0, natH - 6), cornerAvg(natW - 6, natH - 6)];
+          const bgc = cs.reduce((a, c) => [a[0] + c[0] / 4, a[1] + c[1] / 4, a[2] + c[2] / 4], [0, 0, 0]);
+          const dist2 = (x, y) => { const i = (y * natW + x) * 4; const dr = data[i] - bgc[0], dg = data[i + 1] - bgc[1], db = data[i + 2] - bgc[2]; return dr * dr + dg * dg + db * db; };
+          const T2 = 42 * 42;
+          const seen = new Uint8Array(natW * natH);
+          const stack = [];
+          const pushIfBg = (x, y) => { const idx = y * natW + x; if (!seen[idx] && dist2(x, y) < T2) { seen[idx] = 2; stack.push(idx); } };
+          for (let x = 0; x < natW; x++) { pushIfBg(x, 0); pushIfBg(x, natH - 1); }
+          for (let y = 0; y < natH; y++) { pushIfBg(0, y); pushIfBg(natW - 1, y); }
+          while (stack.length) {
+            const idx = stack.pop(); if (seen[idx] === 1) continue; seen[idx] = 1;
+            const x = idx % natW, y = (idx / natW) | 0;
+            if (x > 0) pushIfBg(x - 1, y); if (x < natW - 1) pushIfBg(x + 1, y); if (y > 0) pushIfBg(x, y - 1); if (y < natH - 1) pushIfBg(x, y + 1);
+          }
+          let minX = natW, minY = natH, maxX = -1, maxY = -1;
+          for (let y = 0; y < natH; y++) for (let x = 0; x < natW; x++) {
+            const idx = y * natW + x; const i = idx * 4;
+            if (seen[idx] === 1) {
+              const d = Math.sqrt(dist2(x, y));
+              data[i + 3] = d < 16 ? 0 : d > 42 ? 255 : Math.round((d - 16) / 26 * 255);
+            }
+            if (data[i + 3] > 10) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+          }
+          if (maxX < 0) { reject(new Error("produk tidak ditemukan")); return; }
+          bx.putImageData(imageData, 0, 0);
+          const cropW = maxX - minX + 1, cropH = maxY - minY + 1;
+          const S = 1024;
+          const out = document.createElement("canvas"); out.width = S; out.height = S;
+          const ox = out.getContext("2d");
+          const themes = {
+            "Studio Catalog": ["#fdfaf3", "#eee3cf", "rgba(120,90,40,0.20)", "#fffdf6"],
+            "Marketplace White": ["#ffffff", "#efefef", "rgba(0,0,0,0.16)", "#ffffff"],
+            "Street Editorial": ["#3a3128", "#17120b", "rgba(0,0,0,0.45)", "#57493a"],
+            "Lifestyle Action": ["#f9edda", "#ecd9bd", "rgba(140,90,30,0.22)", "#fff6e6"],
+          };
+          const th = themes[style] || themes["Studio Catalog"];
+          const lg = ox.createLinearGradient(0, 0, 0, S);
+          lg.addColorStop(0, th[3]); lg.addColorStop(0.55, th[0]); lg.addColorStop(1, th[1]);
+          ox.fillStyle = lg; ox.fillRect(0, 0, S, S);
+          const rg = ox.createRadialGradient(S / 2, S * 0.38, 60, S / 2, S * 0.38, S * 0.75);
+          rg.addColorStop(0, "rgba(255,255,255,0.35)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+          ox.fillStyle = rg; ox.fillRect(0, 0, S, S);
+          const scale = Math.min(880 / cropW, 880 / cropH, 1.25);
+          const pw = Math.round(cropW * scale), ph = Math.round(cropH * scale);
+          const pxX = Math.round((S - pw) / 2), pxY = Math.round(S * 0.76 - ph);
+          ox.save();
+          ox.shadowColor = th[2]; ox.shadowBlur = 42;
+          ox.fillStyle = th[2];
+          ox.beginPath(); ox.ellipse(S / 2, S * 0.76 + ph * 0.02, pw * 0.34, Math.max(10, ph * 0.045), 0, 0, Math.PI * 2); ox.fill();
+          ox.restore();
+          ox.drawImage(base, minX, minY, cropW, cropH, pxX, pxY, pw, ph);
+          resolve(out.toDataURL("image/jpeg", 0.92));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = reject;
+      img.src = src;
+    });
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
       if (uploaded) {
         setGenBusy(true);
-        logAgent("img", "🖼️ Agen Gambar merapikan bingkai foto Anda — produk TIDAK diubah (warna, logo, detail tetap persis), hanya ruang kosong dipotong & bingkai diratakan untuk etalase…");
+        logAgent("img", "🏪 Agen Gambar membuat LATAR STUDIO BARU dari foto Anda — produk tetap persis sama (warna, logo, detail tidak diubah), hanya latarnya yang baru…");
         try {
-          const out = await frameUploadedImage(uploaded);
+          const out = await studioFromUpload(uploaded, genStyle);
           setGenImg(out);
-          logAgent("img", "📸 Bingkai foto selesai dirapikan — klik “Pakai Gambar Ini” untuk memasangnya");
+          logAgent("img", "📸 Latar studio baru selesai — produk Anda tampil persis seperti aslinya di etalase baru, klik “Pakai Gambar Ini” untuk memasangnya");
           return out;
         } catch {
-          setGenImg(uploaded);
-          logAgent("img", "📸 Foto asli dipakai apa adanya — produk tetap persis seperti foto Anda");
-          return uploaded;
+          try {
+            const framed = await frameUploadedImage(uploaded);
+            setGenImg(framed);
+            logAgent("img", "🖼️ Latar otomatis tidak bisa dibuat untuk foto ini — bingkai foto asli dirapikan saja (produk tetap persis)");
+            return framed;
+          } catch {
+            setGenImg(uploaded);
+            logAgent("img", "📸 Foto asli dipakai apa adanya — produk tetap persis seperti foto Anda");
+            return uploaded;
+          }
         }
       }
       const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(buildGenPrompt(f))}?width=1024&height=1024&nologo=true&seed=${seed}`;
@@ -1723,8 +1803,8 @@ export default function App() {
             <div className="agent-card">
               <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
               {statusPill(agentStatus.img)}
-              <small>Rapikan bingkai foto upload tanpa mengubah produk + generator gambar AI dari teks</small>
-              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🖼️ Rapikan Bingkai Foto" : "✨ Generate Gambar AI"}</button>
+              <small>Latar studio baru dari foto upload (produk tetap sama persis) + generator gambar AI dari teks</small>
+              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar AI"}</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
@@ -1781,10 +1861,10 @@ export default function App() {
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
               </div>
               <div className="ai-row">
-                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🖼️ Rapikan Bingkai Foto" : "✨ Generate Gambar"}</button>
+                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar"}</button>
                 <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
               </div>
-              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — produk TIDAK akan diubah sama sekali: warna, logo, dan detail tetap persis seperti foto Anda. Generator hanya merapikan bingkainya (memotong ruang kosong, meratakan posisi & latar) agar layak tampil di etalase. Kosongkan foto bila ingin gambar AI murni dari teks.</p>}
+              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator membuat LATAR STUDIO BARU untuk etalase dari foto ini (pilih gayanya di "Gaya gambar" atas). Produknya tidak diubah sama sekali: warna, logo, dan detail tetap persis seperti foto Anda — yang baru hanya latar belakangnya. Kosongkan foto bila ingin gambar AI murni dari teks.</p>}
               {genBusy && <p className="hint">⏳ AI sedang bekerja… beberapa detik ya.</p>}
               {genImg && (
                 <div className="gen-preview">
