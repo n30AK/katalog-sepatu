@@ -1589,7 +1589,7 @@ export default function App() {
       const mime = (String(dataUrl).match(/^data:([^;]+);/) || [])[1] || "image/jpeg";
       const b64 = String(dataUrl).split(",")[1];
       if (!b64) throw new Error("foto tidak terbaca");
-      const models = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation"];
+      const models = ["gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3-pro-image", "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview"];
       let lastErr = null;
       for (const model of models) {
         try {
@@ -1614,9 +1614,19 @@ export default function App() {
       throw lastErr || new Error("Semua model gambar Gemini gagal");
     };
     const testGeminiKey = async (key) => {
-      const json = await geminiPost("gemini-2.5-flash", key, { contents: [{ parts: [{ text: "Reply only: OK" }] }] });
-      const txt = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-      return txt || "(balasan kosong)";
+      const textModels = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
+      let lastErr = null;
+      for (const model of textModels) {
+        try {
+          const json = await geminiPost(model, key, { contents: [{ parts: [{ text: "Reply only: OK" }] }] });
+          const txt = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+          return txt || "(balasan kosong)";
+        } catch (e) {
+          lastErr = e;
+          if (e.status !== 404) throw e;
+        }
+      }
+      throw lastErr || new Error("Semua model teks tidak tersedia untuk kunci ini");
     };
     const runGeminiKeyTest = async () => {
       const k = (cfgForm.geminiKey || "").trim();

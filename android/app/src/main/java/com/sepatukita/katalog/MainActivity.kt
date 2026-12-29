@@ -814,7 +814,7 @@ private fun geminiPostRaw(model: String, key: String, body: JSONObject): Pair<In
 }
 
 private fun geminiEditImage(key: String, b64: String, mime: String, prompt: String): Bitmap {
-    val models = listOf("gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation")
+    val models = listOf("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3-pro-image", "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview")
     var lastError = "Semua model gambar Gemini gagal"
     for (model in models) {
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
@@ -847,13 +847,19 @@ private fun geminiEditImage(key: String, b64: String, mime: String, prompt: Stri
 }
 
 private fun testGeminiKey(key: String): String {
-    val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply only: OK")))))
-    val (code, text) = geminiPostRaw("gemini-2.5-flash", key, body)
-    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
-    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-    val sb = StringBuilder()
-    for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
-    return sb.toString().trim().ifBlank { "(balasan kosong)" }
+    val textModels = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash")
+    var lastError = "Semua model teks tidak tersedia untuk kunci ini"
+    for (model in textModels) {
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply only: OK")))))
+        val (code, text) = geminiPostRaw(model, key, body)
+        if (code == 404) { lastError = "HTTP 404: " + googleErrorMessage(text); continue }
+        if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
+        val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+        val sb = StringBuilder()
+        for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+        return sb.toString().trim().ifBlank { "(balasan kosong)" }
+    }
+    throw IllegalStateException(lastError)
 }
 
 private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {
