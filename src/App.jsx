@@ -1023,6 +1023,7 @@ export default function App() {
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
     const [genImg, setGenImg] = useState("");
+    const uploadedFileRef = useRef(null);
     const [genBusy, setGenBusy] = useState(false);
     const [cfgForm, setCfgForm] = useState(() => ({ ...config }));
     const [orders, setOrders] = useState([]);
@@ -1224,11 +1225,12 @@ export default function App() {
       for (const item of targets) {
         setBulkProgress(`Menyimpan "${item.name}" ke etalase…`);
         try {
+          if (!Number(item.price)) { failCount++; continue; }
           const brand = brands.find((b) => b.slug === item.brand_slug);
           const style = item.style || classifyStyle({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material })[0]?.slug || "lifestyle";
           let imageUrl = null;
-          if (item.file) { try { const up = await uploadMediaToDrive(item.file); if (up?.url) imageUrl = up.url; } catch {} }
-          if (!imageUrl && item.preview && !item.preview.startsWith("data:")) imageUrl = item.preview;
+          if (isSupabaseConfigured && item.file) { try { const up = await uploadMediaToDrive(item.file); if (up?.url) imageUrl = up.url; } catch {} }
+          if (!imageUrl) imageUrl = item.preview || null;
           const caps = generateCaptions({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material, price: Number(item.price) || 0, video_url: item.video_url }, styleLabel(style));
           const videoUrl = item.video_url || `https://www.youtube.com/results?search_query=${encodeURIComponent((brand?.name || "") + " " + item.name + " review")}`;
           const row = {
@@ -1240,17 +1242,17 @@ export default function App() {
             rating: 5.0, sold: 0, badge: item.badge || "BARU", style, is_new: true, is_featured: false, is_active: true,
             sizes: [38, 39, 40, 41, 42, 43, 44, 45], brand_id: brand?.id || null, brand_name: brand?.name || item.brand_slug || "Lainnya",
           };
-          if (isSupabaseConfigured) {
-            if (!imageUrl) { failCount++; continue; }
-            const res = await insertProduct(row);
-            if (res.ok) { okCount++; savedIds.push(item.id); } else failCount++;
-          } else {
+          const saveLocalBulk = () => {
             const tags = [...new Set([brand?.name || item.brand_slug, item.category, item.colorway, ...item.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
             const local = { ...row, tags, id: "local-" + Date.now() + "-" + okCount, uploaded_at: new Date().toISOString() };
             ls.set("sk-custom-products", [local, ...ls.get("sk-custom-products", [])]);
             setProducts((cur) => [local, ...cur]);
             okCount++; savedIds.push(item.id);
-          }
+          };
+          if (isSupabaseConfigured && imageUrl && !imageUrl.startsWith("data:")) {
+            const res = await insertProduct(row);
+            if (res.ok) { okCount++; savedIds.push(item.id); } else saveLocalBulk();
+          } else saveLocalBulk();
         } catch { failCount++; }
       }
       if (isSupabaseConfigured && okCount) { const { products: np } = await fetchProducts(); setProducts((cur) => [...np.products, ...cur.filter((c) => String(c.id).startsWith("local-"))]); }
@@ -1422,6 +1424,7 @@ export default function App() {
       try {
         runAgent("img");
         const dataUrl = await compressFile(file);
+        uploadedFileRef.current = file;
         setForm((f) => ({ ...f, image_url: dataUrl }));
         const fileHint = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
         await autoFillFromImage(dataUrl, { fileHint });
@@ -1436,9 +1439,9 @@ export default function App() {
       "Marketplace White": "pure white background, e-commerce marketplace product photo, sharp focus, no props",
     };
     const buildGenPrompt = (f = form) =>
-      `${brandOf(f)} ${f.name || "sneakers"} ${f.category} shoes ${f.colorway || ""}, ${STYLE_PROMPTS[genStyle] || ""}, professional product photography, ultra detailed`;
-    // poles foto yang DIUPLOAD pengguna: cahaya, warna, ketajaman (canvas lokal)
-    const enhanceUploadedImage = (src, seed = 0) => new Promise((resolve, reject) => {
+      `${brandOf(f)} ${f.name || "sneakers"} ${f.category} shoes ${f.colorway || ""}, ${STYLE_PROMPTS[genStyle] || ""}, cinematic advertising product photography, dramatic soft studio lighting, shallow depth of field, premium clean background, ultra detailed`;
+    // 🎬 Sinematik dari foto upload: latar studio lembut + grade film + vignette (canvas lokal)
+    const cinematicFromUpload = (src, seed = 0) => new Promise((resolve, reject) => {
       const img = new Image();
       if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
       img.onload = () => {
@@ -1447,40 +1450,112 @@ export default function App() {
           const natW = img.naturalWidth || max, natH = img.naturalHeight || max;
           const scale = Math.min(1, max / Math.max(natW, natH));
           const w = Math.max(1, Math.round(natW * scale)), h = Math.max(1, Math.round(natH * scale));
-          const c = document.createElement("canvas"); c.width = w; c.height = h;
-          const x = c.getContext("2d");
-          const sat = 1.14 + (Math.abs(seed) % 3) * 0.05;
-          x.filter = `brightness(1.05) contrast(1.13) saturate(${sat.toFixed(2)})`;
-          x.drawImage(img, 0, 0, w, h);
-          const c2 = document.createElement("canvas"); c2.width = w; c2.height = h;
-          const x2 = c2.getContext("2d");
-          x2.filter = "contrast(1.28) brightness(1.02)";
-          x2.drawImage(c, 0, 0);
-          x.filter = "none"; x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.22;
-          x.drawImage(c2, 0, 0);
-          x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
-          resolve(c.toDataURL("image/jpeg", 0.92));
+          const cx = w / 2, cy = h / 2, R = Math.max(w, h) * 0.78;
+          const base = document.createElement("canvas"); base.width = w; base.height = h;
+          const bx = base.getContext("2d");
+          const sat = 1.12 + (Math.abs(seed) % 3) * 0.05;
+          bx.filter = `brightness(1.04) contrast(1.12) saturate(${sat.toFixed(2)})`;
+          bx.drawImage(img, 0, 0, w, h);
+          bx.filter = "none";
+          bx.globalCompositeOperation = "overlay"; bx.globalAlpha = 0.16;
+          bx.fillStyle = "rgba(255,255,255,0.10)"; bx.fillRect(0, 0, w, h);
+          bx.globalAlpha = 1; bx.globalCompositeOperation = "source-over";
+          // latar lembut: blur via downscale lalu upscale
+          const t = document.createElement("canvas"); t.width = Math.max(8, Math.round(w / 10)); t.height = Math.max(8, Math.round(h / 10));
+          t.getContext("2d").drawImage(base, 0, 0, t.width, t.height);
+          const blur = document.createElement("canvas"); blur.width = w; blur.height = h;
+          const ux = blur.getContext("2d"); ux.imageSmoothingEnabled = true; ux.drawImage(t, 0, 0, w, h);
+          const out = document.createElement("canvas"); out.width = w; out.height = h;
+          const ox = out.getContext("2d"); ox.drawImage(blur, 0, 0);
+          // tengah tajam dengan masker radial (produk tetap jernih, tepi melunak)
+          const sharp = document.createElement("canvas"); sharp.width = w; sharp.height = h;
+          const sx = sharp.getContext("2d"); sx.drawImage(base, 0, 0);
+          sx.globalCompositeOperation = "destination-in";
+          const mg = sx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R);
+          mg.addColorStop(0, "rgba(0,0,0,1)"); mg.addColorStop(1, "rgba(0,0,0,0)");
+          sx.fillStyle = mg; sx.fillRect(0, 0, w, h);
+          ox.drawImage(sharp, 0, 0);
+          // grade film teal-oranye
+          ox.globalCompositeOperation = "overlay"; ox.globalAlpha = 0.20;
+          const lg = ox.createLinearGradient(0, 0, w, h);
+          lg.addColorStop(0, "rgba(20,120,130,0.55)"); lg.addColorStop(0.55, "rgba(0,0,0,0)"); lg.addColorStop(1, "rgba(255,140,40,0.45)");
+          ox.fillStyle = lg; ox.fillRect(0, 0, w, h);
+          ox.globalAlpha = 1; ox.globalCompositeOperation = "soft-light";
+          ox.fillStyle = "rgba(255,190,90,0.18)"; ox.fillRect(0, 0, w, h);
+          ox.globalCompositeOperation = "source-over";
+          // vignette sinematik
+          const vg = ox.createRadialGradient(cx, cy, R * 0.42, cx, cy, R * 1.05);
+          vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.40)");
+          ox.fillStyle = vg; ox.fillRect(0, 0, w, h);
+          // penajaman akhir
+          const sh = document.createElement("canvas"); sh.width = w; sh.height = h;
+          const shx = sh.getContext("2d"); shx.filter = "contrast(1.25)"; shx.drawImage(out, 0, 0);
+          ox.globalCompositeOperation = "overlay"; ox.globalAlpha = 0.16; ox.drawImage(sh, 0, 0);
+          ox.globalAlpha = 1; ox.globalCompositeOperation = "source-over";
+          resolve(out.toDataURL("image/jpeg", 0.92));
         } catch (e) { reject(e); }
       };
       img.onerror = reject;
       img.src = src;
     });
+    const avgColorOf = (src) => new Promise((res) => {
+      const im = new Image();
+      if (!src.startsWith("data:")) im.crossOrigin = "anonymous";
+      im.onload = () => {
+        try {
+          const c = document.createElement("canvas"); c.width = c.height = 24;
+          const x = c.getContext("2d"); x.drawImage(im, 0, 0, 24, 24);
+          const d = x.getImageData(0, 0, 24, 24).data;
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let i = 0; i < d.length; i += 16) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+          res(n ? [r / n, g / n, b / n] : null);
+        } catch { res(null); }
+      };
+      im.onerror = () => res(null);
+      im.src = src;
+    });
+    // AI membuat gambar BARU dari foto referensi (hanya bila hasil mirip foto aslinya)
+    const tryImg2Img = async (src, prompt, seed) => {
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}&image=${encodeURIComponent(src)}`;
+      const loaded = await new Promise((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
+      if (!loaded) return null;
+      try {
+        const [a, b] = await Promise.all([avgColorOf(src), avgColorOf(url)]);
+        if (a && b) {
+          const dist = Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+          if (dist > 115) return null;
+        }
+      } catch {}
+      return url;
+    };
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
+      const prompt = buildGenPrompt(f);
       if (uploaded) {
         setGenBusy(true);
-        logAgent("img", "✨ Agen Gambar memoles foto upload Anda (cahaya, warna, ketajaman)…");
+        let publicUrl = uploaded.startsWith("http") ? uploaded : "";
+        if (!publicUrl && uploadedFileRef.current && isSupabaseConfigured) {
+          logAgent("img", "☁️ Menghubungkan foto upload ke Drive agar AI bisa membuat versi barunya…");
+          try { const up = await uploadMediaToDrive(uploadedFileRef.current); if (up?.url) publicUrl = up.url; } catch {}
+        }
+        if (publicUrl) {
+          logAgent("img", "🎬 Agen Gambar AI membuat gambar sinematik BARU dari foto upload Anda…");
+          const out = await tryImg2Img(publicUrl, prompt, seed);
+          if (out) { setGenImg(out); logAgent("img", "📸 Gambar sinematik baru dari foto Anda selesai — klik “Pakai Gambar Ini” untuk memasangnya"); return out; }
+          logAgent("img", "⚠️ Pembuatan versi AI tidak cocok dengan foto Anda — beralih ke poles sinematik dari foto itu sendiri");
+        }
         try {
-          const out = await enhanceUploadedImage(uploaded, seed);
+          logAgent("img", "🎬 Agen Gambar membuat versi sinematik dari foto upload Anda (latar studio lembut, grade film, vignette)…");
+          const out = await cinematicFromUpload(uploaded, seed);
           setGenImg(out);
-          logAgent("img", "📸 Agen Gambar: foto upload selesai dipoles — klik “Pakai Gambar Ini” untuk memasangnya");
+          logAgent("img", "📸 Hasil sinematik dari foto Anda selesai — klik “Pakai Gambar Ini” untuk memasangnya");
           return out;
         } catch {
-          logAgent("img", "⚠️ Foto upload tidak bisa dipoles langsung — generator membuat gambar baru dari teks produk");
+          logAgent("img", "⚠️ Foto tidak bisa dipoles — generator membuat gambar baru dari teks produk");
         }
       }
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(buildGenPrompt(f))}?width=1024&height=1024&nologo=true&seed=${seed}`;
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
       setGenImg(url); setGenBusy(true);
       logAgent(null, "✨ Agen Gambar AI sedang melukis foto produk… (seed " + seed + ")");
       return url;
@@ -1700,7 +1775,7 @@ export default function App() {
               <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
               {statusPill(agentStatus.img)}
               <small>Generator gambar AI dari teks — dan memoles foto yang kamu upload</small>
-              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "✨ Poles Foto Upload" : "✨ Generate Gambar AI"}</button>
+              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🎬 Buat Sinematik dari Foto Ini" : "✨ Generate Gambar AI"}</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
@@ -1757,10 +1832,10 @@ export default function App() {
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
               </div>
               <div className="ai-row">
-                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "✨ Poles Foto Upload" : "✨ Generate Gambar"}</button>
+                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🎬 Buat Sinematik dari Foto Ini" : "✨ Generate Gambar"}</button>
                 <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
               </div>
-              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator akan memoles foto INI (cahaya, warna, ketajaman), bukan membuat gambar baru. Kosongkan foto di panel upload bila ingin gambar AI dari teks.</p>}
+              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator akan membuat gambar sinematik BARU dari foto ini: latar studio lembut, grade film, vignette. Bila Drive terhubung, AI juga bisa membuat versi barunya. Kosongkan foto di panel upload bila ingin gambar AI murni dari teks.</p>}
               {genBusy && <p className="hint">⏳ AI sedang bekerja… beberapa detik ya.</p>}
               {genImg && (
                 <div className="gen-preview">

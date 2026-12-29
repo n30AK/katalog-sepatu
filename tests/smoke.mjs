@@ -155,9 +155,11 @@ console.log("== Path relatif GitHub Pages ==");
 
 
 console.log("== Generator sadar foto upload ==");
-ok(app.includes("enhanceUploadedImage"), "generator memoles foto upload via canvas");
-ok(app.includes("Poles Foto Upload"), "label Poles Foto Upload ada");
-ok(app.includes("memoles foto upload Anda"), "log aktivitas memoles foto upload ada");
+ok(app.includes("cinematicFromUpload"), "generator membuat versi sinematik dari foto upload");
+ok(app.includes("tryImg2Img"), "generator mencoba AI img2img dari foto referensi");
+ok(app.includes("Buat Sinematik dari Foto Ini"), "label Buat Sinematik dari Foto Ini ada");
+ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk mode lokal");
+ok(app.includes("saveLocalBulk"), "Upload Massal punya jalur simpan lokal");
 ok(!app.includes("deteksi palet warna</small>"), "istilah palet hilang dari kartu agen");
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
