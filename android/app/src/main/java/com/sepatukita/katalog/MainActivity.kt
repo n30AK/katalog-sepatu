@@ -315,6 +315,13 @@ private fun SepatuApp() {
         toast(ctx, if (favorites.contains(id)) "Disimpan ke favorit ♥" else "Dihapus dari favorit")
     }
 
+    fun submitSearch(q: String = query) {
+        val v = q.trim(); if (v.isBlank()) return
+        history = (listOf(v) + history.filter { !it.equals(v, ignoreCase = true) }).take(8)
+        prefs.edit().putString("history", history.joinToString("\n")).apply()
+    }
+
+
     // Pencarian suara via dialog bawaan Android (Speech ... RecognizerIntent)
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -333,12 +340,6 @@ private fun SepatuApp() {
         } catch (e: Exception) {
             toast(ctx, "Pencarian suara tidak tersedia di perangkat ini")
         }
-    }
-
-    fun submitSearch(q: String = query) {
-        val v = q.trim(); if (v.isBlank()) return
-        history = (listOf(v) + history.filter { !it.equals(v, ignoreCase = true) }).take(8)
-        prefs.edit().putString("history", history.joinToString("\n")).apply()
     }
 
     fun openProduct(p: Product) { selected = p }
@@ -412,7 +413,7 @@ private fun SepatuApp() {
                 Text("MAJALAH KATALOG SEPATU DIGITAL", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Accent, letterSpacing = 3.sp)
             }
             Box(Modifier.fillMaxWidth().background(Ink).padding(vertical = 6.dp)) {
-                Row(Modifier(horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp))) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                     Text("🔥 PROMO — diskon hingga 30%  ·  Compass & Ventela: karya anak negeri 🇮🇩  ·  Setiap produk ada video review-nya  ·  ", color = Accent2, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
