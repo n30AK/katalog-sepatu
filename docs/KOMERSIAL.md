@@ -9,7 +9,10 @@ Keputusan pemilik: **tidak masuk Play Store** — aplikasi Android di-install la
 | Katalog (foto, harga, merk, video 14/14) | ✅ Siap | Terverifikasi `tests/smoke.mjs` (47 tes lolos) |
 | Pencarian teks + 🎤 suara, filter, etalase | ✅ Siap | Web (Web Speech API) & Android (dialog suara sistem) |
 | Keranjang + checkout → tabel `orders` | ✅ Siap* | *setelah schema dijalankan; sebelum itu tersimpan lokal |
-| Pengaturan toko dari aplikasi | ✅ Siap | Tab Kelola → **Pengaturan Toko**: nomor WA, nama/alamat usaha, ongkir flat & ambang gratis ongkir, instruksi pembayaran — tanpa edit kode |
+| Pengaturan toko & kontak | ✅ Siap | Tab Kelola → **Pengaturan Toko**: nomor WA, contact person, email, jam operasional, nama/alamat usaha, ongkir, instruksi pembayaran — tanpa edit kode |
+| Drive foto & video | ✅ Siap | Upload ke Supabase Storage (Drive aplikasi) dari tab Kelola + dukung link Google Drive/Dropbox/URL publik; berkas bisa dikelola (pakai/salin/hapus) |
+| Invoice thermal/A4 + PDF | ✅ Siap | Thermal 58/80mm & A4, unduh PDF asli atau cetak langsung, dari Kelola Pesanan |
+| Laporan Excel | ✅ Siap | Unduh .xlsx (penjualan, detail item, ringkasan) dari Kelola Pesanan |
 | Kelola pesanan | ✅ Siap | Tab Kelola → **Kelola Pesanan**: ubah status (baru/dikonfirmasi/dikirim/selesai/batal) + chat pembeli |
 | Halaman legal (privasi/syarat/retur) | ✅ Siap* | *template — isi sesuai usaha Anda |
 | Backend Supabase | ⏳ 1 langkah Anda | Jalankan `supabase/schema.sql` sekali + isi `.env` / `android/local.properties`. Konektor sesi tidak punya akses ke project Anda |

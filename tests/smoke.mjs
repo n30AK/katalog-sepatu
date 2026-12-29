@@ -46,5 +46,21 @@ ok(kt.includes("etalasePreview"), "Android: seksi etalase ada");
 ok(!kt.includes("TODO(") && !kt.includes("belum selesai"), "Android: tidak ada TODO tertinggal");
 ok(fs.existsSync(".github/workflows/build-apk.yml"), "GitHub Actions build APK ada");
 
+
+console.log("== Drive, Invoice & Excel ==");
+ok(fs.existsSync("src/invoicePdf.js"), "generator PDF invoice ada");
+ok(fs.existsSync("src/reportExcel.js"), "generator Excel ada");
+const client = fs.readFileSync("src/supabaseClient.js", "utf8");
+ok(client.includes("uploadMediaToDrive"), "upload ke Drive (Storage) ada");
+ok(client.includes("listDriveFiles"), "daftar berkas Drive ada");
+ok(client.includes("deleteDriveFile"), "hapus berkas Drive ada");
+ok(sql.includes("product_images_anon_write"), "policy storage anon-write ada");
+const app = fs.readFileSync("src/App.jsx", "utf8");
+ok(app.includes("InvoicePaper"), "komponen invoice (thermal/A4) ada");
+ok(app.includes("Unduh Laporan Excel"), "tombol laporan Excel ada");
+ok(app.includes("Drive Aplikasi"), "panel Drive Aplikasi ada");
+ok(app.includes("contactPerson"), "menu contact person ada");
+ok(app.includes("drivePreviewUrl") && app.includes("isDirectVideo"), "detail mendukung video Drive & mp4");
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

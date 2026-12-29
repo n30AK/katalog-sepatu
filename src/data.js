@@ -209,3 +209,25 @@ export function youtubeId(url = "") {
   const m = String(url).match(/(?:watch\?v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
   return m ? m[1] : null;
 }
+
+/** ID file Google Drive dari berbagai bentuk link share. */
+export function driveId(url = "") {
+  const u = String(url);
+  if (!u.includes("drive.google.com")) return null;
+  const m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/[?&]id=([\w-]+)/);
+  return m ? m[1] : null;
+}
+/** Ubah link Drive apa pun menjadi URL gambar langsung. */
+export function normalizeDriveImage(url = "") {
+  const id = driveId(url);
+  return id ? `https://drive.google.com/uc?export=view&id=${id}` : url;
+}
+/** URL embed pratinjau video Google Drive. */
+export function drivePreviewUrl(url = "") {
+  const id = driveId(url);
+  return id ? `https://drive.google.com/file/d/${id}/preview` : url;
+}
+/** True bila URL menunjuk berkas video langsung (.mp4/.webm/.mov). */
+export function isDirectVideo(url = "") {
+  return /\.(mp4|webm|mov)(\?|#|$)/i.test(String(url));
+}

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
-  discountPct, formatIDR, youtubeId,
+  discountPct, driveId, drivePreviewUrl, formatIDR, isDirectVideo, normalizeDriveImage, youtubeId,
 } from "./data.js";
-import { fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, updateOrderStatus } from "./supabaseClient.js";
+import { downloadInvoicePdf } from "./invoicePdf.js";
+import { downloadSalesReport } from "./reportExcel.js";
+import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
@@ -50,6 +52,49 @@ const LEGAL = {
   ]},
 };
 
+
+/** Kertas invoice untuk preview & cetak: thermal 58/80mm atau A4. */
+function InvoicePaper({ order, config, paper = "80" }) {
+  const items = order.items || [];
+  const money = (n) => formatIDR(Number(n || 0));
+  const dateStr = order.created_at ? new Date(order.created_at).toLocaleString("id-ID") : new Date().toLocaleString("id-ID");
+  return (
+    <div className={`invoice-paper inv-${paper}`}>
+      <div className="inv-center inv-title">{config.business || "SEPATUKITA"}</div>
+      {config.contactPerson && <div className="inv-center">CP: {config.contactPerson}</div>}
+      {config.email && <div className="inv-center">{config.email}</div>}
+      {config.hours && <div className="inv-center">{config.hours}</div>}
+      <div className="inv-rule" />
+      <div className="inv-center inv-sub">INVOICE</div>
+      <div className="inv-row"><span>Kode</span><strong>{order.code}</strong></div>
+      <div className="inv-row"><span>Tanggal</span><span>{dateStr}</span></div>
+      <div className="inv-row"><span>Status</span><span>{String(order.status || "baru").toUpperCase()}</span></div>
+      <div className="inv-rule" />
+      <div><strong>Kepada:</strong> {order.customer_name}</div>
+      {order.phone && <div>WA: {order.phone}</div>}
+      {order.address && <div>Alamat: {order.address}</div>}
+      {order.note && <div>Catatan: {order.note}</div>}
+      <div className="inv-rule" />
+      {items.map((it, i) => (
+        <div key={i} className="inv-item">
+          <div>{it.brand ? it.brand + " " : ""}{it.name} (EU {it.size || "-"})</div>
+          <div className="inv-row"><span>{it.qty || 1} × {money(it.price)}</span><span>{money((it.qty || 1) * (it.price || 0))}</span></div>
+        </div>
+      ))}
+      <div className="inv-rule" />
+      <div className="inv-row"><span>Subtotal</span><span>{money(order.subtotal)}</span></div>
+      <div className="inv-row"><span>Ongkir</span><span>{order.shipping === 0 ? "GRATIS" : money(order.shipping)}</span></div>
+      <div className="inv-row inv-total"><span>TOTAL</span><strong>{money(order.total)}</strong></div>
+      <div className="inv-rule" />
+      <div>Pembayaran: {order.payment_method || "-"}</div>
+      {config.paymentInfo && <pre className="inv-pay">{config.paymentInfo}</pre>}
+      <div className="inv-center inv-thanks">Terima kasih sudah berbelanja!</div>
+      <div className="inv-center">Barang dikirim setelah pembayaran terkonfirmasi.</div>
+      {config.wa && <div className="inv-center">WA: {config.wa} · CP: {config.contactPerson || "-"}</div>}
+    </div>
+  );
+}
+
 function Stars({ rating }) {
   const full = Math.round(Number(rating || 0));
   return <span className="stars" aria-label={`Rating ${rating}`}>{"★".repeat(full)}{"☆".repeat(5 - full)}</span>;
@@ -76,7 +121,7 @@ export default function App() {
   const [coPay, setCoPay] = useState("Transfer Bank");
   const [orderDone, setOrderDone] = useState(null);
   const [placingOrder, setPlacingOrder] = useState(false);
-  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA — Mojokerto, Jawa Timur", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
+  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA — Mojokerto, Jawa Timur", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
   useEffect(() => ls.set("sk-config", config), [config]);
   const waNumber = (() => {
     const d = String(config.wa || WA_NUMBER).replace(/\D/g, "");
@@ -637,6 +682,7 @@ export default function App() {
       <footer className="footer">
         <div className="footer-logo">SEPATU<span>KITA</span></div>
         <p>Majalah katalog sepatu digital · {config.business}</p>
+        {(config.contactPerson || config.email || config.hours) && <p className="footer-contact">☎ {config.contactPerson}{config.contactPerson && config.email ? " · " : ""}{config.email}{config.hours ? ` · ${config.hours}` : ""}</p>}
         <p className="footer-small">Data produk tersimpan di Supabase{source === "supabase" ? " (live)" : ""}. Foto: katalog merk & marketplace. Video: YouTube.</p>
         <div className="footer-legal">
           <button type="button" onClick={() => setLegal("privasi")}>Kebijakan Privasi</button><span>·</span>
@@ -658,7 +704,7 @@ export default function App() {
         <div className="legal-overlay" onClick={() => setLegal(null)}>
           <div className="legal-modal" onClick={(e) => e.stopPropagation()}>
             <div className="legal-head"><h3>{LEGAL[legal].title}</h3><button type="button" className="clear-btn" onClick={() => setLegal(null)}>✕</button></div>
-            <p className="hint">Pengelola: {config.business}</p>
+            <p className="hint">Pengelola: {config.business}{config.contactPerson ? ` · CP: ${config.contactPerson}` : ""}{config.email ? ` · ${config.email}` : ""}{config.hours ? ` · ${config.hours}` : ""}</p>
             {LEGAL[legal].body.map(([h, p], i) => <div key={i}><h4>{h}</h4><p>{p}</p></div>)}
             <p className="hint">Template awal — sesuaikan dengan nama & alamat resmi usaha Anda sebelum dipakai untuk berjualan.</p>
             <button type="button" className="btn-primary small" onClick={() => setLegal(null)}>Tutup</button>
@@ -687,6 +733,8 @@ export default function App() {
   // ── detail produk ─────────────────────────────────────────────────────────
   function DetailView({ p }) {
     const vid = youtubeId(p.video_url);
+    const driveVid = driveId(p.video_url);
+    const directVid = isDirectVideo(p.video_url);
     const [playEmbed, setPlayEmbed] = useState(false);
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
@@ -738,6 +786,17 @@ export default function App() {
                     <button type="button" className="chip small-chip" onClick={() => setPlayEmbed(false)}>Tutup Pemutar</button>
                   </div>
                 </>
+              ) : driveVid ? (
+                <>
+                  <div className="video-frame">
+                    <iframe src={drivePreviewUrl(p.video_url)} title={p.name} allow="autoplay; fullscreen" allowFullScreen loading="lazy" />
+                  </div>
+                  <div className="video-btn-row">
+                    <a className="btn-video small-btn" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka Video di Drive</a>
+                  </div>
+                </>
+              ) : directVid ? (
+                <video className="direct-video" src={p.video_url} poster={p.image_url} controls playsInline preload="metadata" />
               ) : p.video_url ? (
                 <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
                   <img src={p.image_url} alt="" />
@@ -814,6 +873,62 @@ export default function App() {
         setOrders(ls.get("sk-orders", [])); setOrdersSource("Perangkat ini 💾");
       })();
     }, []);
+    const [driveFiles, setDriveFiles] = useState([]);
+    const [driveBusy, setDriveBusy] = useState(false);
+    const [driveLink, setDriveLink] = useState("");
+    const [driveKind, setDriveKind] = useState("foto");
+    const [invoice, setInvoice] = useState(null);
+    const [invPaper, setInvPaper] = useState("80");
+    const loadDrive = async () => {
+      if (!isSupabaseConfigured) { setDriveFiles([]); return; }
+      const files = await listDriveFiles();
+      if (files) setDriveFiles(files);
+    };
+    useEffect(() => { loadDrive(); }, []);
+    const handleDriveUpload = async (file) => {
+      if (!file) return;
+      setDriveBusy(true);
+      const res = await uploadMediaToDrive(file);
+      setDriveBusy(false);
+      if (res.ok) {
+        const isVideo = file.type?.startsWith("video");
+        logAgent("img", `☁️ Drive: berkas "${file.name}" tersimpan di Supabase Storage → ${res.url}`);
+        if (isVideo) setForm((f) => ({ ...f, video_url: res.url }));
+        else setForm((f) => ({ ...f, image_url: res.url }));
+        loadDrive();
+        showToast(isVideo ? "🎬 Video masuk Drive & dipasang ke produk" : "📸 Foto masuk Drive & dipasang ke produk");
+      } else {
+        showToast("Upload Drive gagal (" + res.error + ") — hubungkan Supabase di .env, atau tempel link Drive manual");
+        logAgent("img", "☁️ Drive: upload gagal — " + res.error);
+      }
+    };
+    const applyDriveLink = () => {
+      const link = driveLink.trim();
+      if (!link) { showToast("Tempel link Drive dulu"); return; }
+      if (driveKind === "foto") {
+        const url = normalizeDriveImage(link);
+        setForm((f) => ({ ...f, image_url: url }));
+        logAgent("img", "☁️ Drive: link foto dipakai → " + url);
+        showToast("Foto dari link Drive dipasang ke produk ✓");
+      } else {
+        const url = driveId(link) || link;
+        setForm((f) => ({ ...f, video_url: url }));
+        logAgent("video", "🎬 Drive: link video dipakai → " + url);
+        showToast("Video dari link Drive dipasang ke produk ✓");
+      }
+    };
+    const deleteDriveItem = async (f) => {
+      const res = await deleteDriveFile(f.path);
+      if (res.ok) { loadDrive(); showToast("Berkas dihapus dari Drive aplikasi"); }
+      else showToast("Gagal hapus: " + res.error);
+    };
+    const exportExcel = () => {
+      try {
+        const r = downloadSalesReport(orders, config);
+        showToast(`📊 Excel diunduh: ${r.orders} pesanan · total ${formatIDR(r.grandTotal)}`);
+        logAgent(null, `📊 Laporan Excel dibuat (${r.orders} pesanan, total ${formatIDR(r.grandTotal)})`);
+      } catch (e) { showToast("Gagal membuat Excel: " + e.message); }
+    };
     const changeOrderStatus = async (order, status) => {
       const updated = orders.map((o) => (o === order || o.code === order.code ? { ...o, status } : o));
       setOrders(updated);
@@ -1235,6 +1350,11 @@ export default function App() {
             <h3>⚙️ Pengaturan Toko</h3>
             <label>Nomor WhatsApp toko<input value={cfgForm.wa} onChange={(e) => setCfgForm((f) => ({ ...f, wa: e.target.value }))} placeholder="081234567890 (otomatis jadi 62…)" inputMode="tel" /></label>
             <label>Nama & alamat usaha<input value={cfgForm.business} onChange={(e) => setCfgForm((f) => ({ ...f, business: e.target.value }))} placeholder="SEPATUKITA — Mojokerto, Jawa Timur" /></label>
+            <label>Contact Person (nama)<input value={cfgForm.contactPerson} onChange={(e) => setCfgForm((f) => ({ ...f, contactPerson: e.target.value }))} placeholder="cth. Admin Toko — Budi" /></label>
+            <div className="form-2col">
+              <label>Email<input type="email" value={cfgForm.email} onChange={(e) => setCfgForm((f) => ({ ...f, email: e.target.value }))} placeholder="toko@email.com" /></label>
+              <label>Jam operasional<input value={cfgForm.hours} onChange={(e) => setCfgForm((f) => ({ ...f, hours: e.target.value }))} placeholder="Senin–Sabtu 08.00–20.00 WIB" /></label>
+            </div>
             <div className="form-2col">
               <label>Ongkir flat (Rp)<input type="number" min="0" value={cfgForm.shippingFlat} onChange={(e) => setCfgForm((f) => ({ ...f, shippingFlat: e.target.value }))} /></label>
               <label>Gratis ongkir mulai (Rp)<input type="number" min="0" value={cfgForm.freeThreshold} onChange={(e) => setCfgForm((f) => ({ ...f, freeThreshold: e.target.value }))} /></label>
@@ -1245,6 +1365,7 @@ export default function App() {
           </form>
           <div className="admin-info">
             <h3>🧾 Kelola Pesanan <small style={{ fontSize: 12, color: "var(--ink-soft)" }}>sumber: {ordersSource || "…"}</small></h3>
+            <button type="button" className="btn-primary small" onClick={exportExcel}>📊 Unduh Laporan Excel (.xlsx)</button>
             {orders.length === 0 ? <p className="hint">Belum ada pesanan. Pesanan dari checkout akan muncul di sini{isSupabaseConfigured ? " (dari Supabase)" : " (tersimpan di perangkat ini sampai Supabase dihubungkan)"}.</p> :
               orders.map((o, i) => (
                 <div key={o.id || o.code || i} className="order-row">
@@ -1254,6 +1375,7 @@ export default function App() {
                     <select value={o.status || "baru"} onChange={(e) => changeOrderStatus(o, e.target.value)} aria-label="Status pesanan">
                       {["baru", "dikonfirmasi", "dikirim", "selesai", "batal"].map((st) => <option key={st} value={st}>{st}</option>)}
                     </select>
+                    <button type="button" className="chip small-chip" onClick={() => setInvoice(o)}>🧾 Invoice</button>
                     {o.phone && <a className="chip small-chip" href={`https://wa.me/${String(o.phone).replace(/\D/g, "").replace(/^0/, "62")}`} target="_blank" rel="noreferrer">Chat pembeli</a>}
                   </div>
                 </div>
@@ -1306,6 +1428,79 @@ export default function App() {
             <p className="hint">1) Jalankan <code>supabase/schema.sql</code> sekali → tabel <code>products</code> & <code>brands</code> terisi 14 sepatu.<br />2) Isi <code>.env</code> dengan URL + anon key project.<br />3) Aplikasi (web, aplikasi Android, dan PWA) otomatis membaca katalog live dari Supabase. Ganti foto/harga/video di dashboard → langsung berubah di aplikasi & etalase.</p>
           </div>
         </div>
+
+        {/* ─────── ☁️ DRIVE APLIKASI + INVOICE ─────── */}
+        <div className="drive-panel">
+          <h3>☁️ Drive Aplikasi — Foto & Video Produk</h3>
+          <p className="hint" style={{ marginTop: 0 }}>
+            {isSupabaseConfigured
+              ? "Terhubung ke Supabase Storage (bucket product-images) — upload di sini = tersimpan di drive aplikasi & URL-nya langsung bisa dipakai produk."
+              : "Mode lokal: upload langsung belum aktif — hubungkan Supabase (.env) untuk Drive aplikasi, atau tempel link Google Drive / Dropbox / URL publik apa pun di bawah ini."}
+          </p>
+          <div className="ai-row">
+            <label className="chip drive-upload">📸 Upload Foto ke Drive<input type="file" accept="image/*" hidden onChange={(e) => handleDriveUpload(e.target.files?.[0])} /></label>
+            <label className="chip drive-upload">🎬 Upload Video ke Drive<input type="file" accept="video/*" hidden onChange={(e) => handleDriveUpload(e.target.files?.[0])} /></label>
+            <button type="button" className="chip" onClick={loadDrive} disabled={driveBusy}>🔄 Muat Ulang Daftar</button>
+            {driveBusy && <span className="hint">⏳ Mengunggah…</span>}
+          </div>
+          <div className="drive-link-row">
+            <input value={driveLink} onChange={(e) => setDriveLink(e.target.value)} placeholder="Tempel link Google Drive / Dropbox / URL foto-video publik…" />
+            <select value={driveKind} onChange={(e) => setDriveKind(e.target.value)} aria-label="Jenis media">
+              <option value="foto">Foto</option><option value="video">Video</option>
+            </select>
+            <button type="button" className="btn-primary small" onClick={applyDriveLink}>Pakai Link Ini</button>
+          </div>
+          <p className="hint">Link Google Drive otomatis diubah jadi URL langsung (foto) / pemutar video Drive. Untuk Drive: pastikan berbagi file diatur "Anyone with the link".</p>
+          {driveFiles.length > 0 ? (
+            <div className="drive-list">
+              {driveFiles.map((f) => (
+                <div key={f.path} className="drive-row">
+                  <span className="drive-kind">{f.kind === "video" ? "🎬" : "🖼️"}</span>
+                  <span className="drive-name" title={f.url}>{f.name}<small>{f.url}</small></span>
+                  <button type="button" className="chip small-chip" onClick={() => { setForm((p) => f.kind === "video" ? { ...p, video_url: f.url } : { ...p, image_url: f.url }); showToast("Dipakai ke form produk ✓"); }}>Pakai</button>
+                  <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(f.url); showToast("URL disalin ✓"); } catch { showToast(f.url); } }}>Salin URL</button>
+                  <a className="chip small-chip" href={f.url} target="_blank" rel="noreferrer">Buka</a>
+                  <button type="button" className="chip small-chip danger" onClick={() => deleteDriveItem(f)}>Hapus</button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="hint">{isSupabaseConfigured ? "Drive masih kosong — upload foto/video pertama Anda di atas." : "Daftar berkas Drive tampil setelah Supabase terhubung & ada berkas yang diunggah."}</p>
+          )}
+          <div className="ai-row" style={{ marginTop: 14 }}>
+            <button type="button" className="btn-primary small" onClick={exportExcel}>📊 Unduh Laporan Penjualan Excel</button>
+            <span className="hint">Excel berisi semua pesanan + detail item + ringkasan per status/bulan.</span>
+          </div>
+        </div>
+
+        {invoice && (
+          <div className="legal-overlay" onClick={() => setInvoice(null)}>
+            <div className="invoice-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="legal-head">
+                <h3>🧾 Invoice {invoice.code}</h3>
+                <button type="button" className="clear-btn" onClick={() => setInvoice(null)}>✕</button>
+              </div>
+              <div className="chips-row" style={{ marginTop: 4 }}>
+                <span className="chip-label">Kertas:</span>
+                {[["58", "Thermal 58mm"], ["80", "Thermal 80mm"], ["a4", "A4 — Printer Tinta/Laser"]].map(([v, label]) => (
+                  <button key={v} type="button" className={`chip ${invPaper === v ? "on" : ""}`} onClick={() => setInvPaper(v)}>{label}</button>
+                ))}
+              </div>
+              <div className="invoice-scroll">
+                <InvoicePaper order={invoice} config={config} paper={invPaper} />
+              </div>
+              <div className="ai-row">
+                <button type="button" className="btn-primary small" onClick={() => downloadInvoicePdf(invoice, invPaper, config)}>⬇ Unduh PDF</button>
+                <button type="button" className="chip" onClick={() => window.print()}>🖨️ Cetak Langsung</button>
+                <span className="hint">Cetak: pilih printer thermal (58/80mm) atau printer tinta A4; untuk PDF pilih "Save as PDF" di dialog cetak.</span>
+              </div>
+            </div>
+            <div className="invoice-print-root" aria-hidden>
+              <InvoicePaper order={invoice} config={config} paper={invPaper} />
+            </div>
+          </div>
+        )}
+
       </section>
     );
   }

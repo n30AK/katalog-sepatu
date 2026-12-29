@@ -76,3 +76,45 @@ export async function updateOrderStatus(id, status) {
   const { error } = await supabase.from("orders").update({ status }).eq("id", id);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/**
+ * ☁️ "Drive aplikasi" — unggah foto/video ke Supabase Storage bucket
+ * `product-images`, lalu kembalikan URL publiknya.
+ */
+export async function uploadMediaToDrive(file, kindHint = "") {
+  if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
+  try {
+    const isVideo = file.type?.startsWith("video") || kindHint === "video";
+    const ext = (file.name.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const safe = file.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "produk";
+    const path = `${isVideo ? "videos" : "images"}/${Date.now()}-${safe}.${ext}`;
+    const { error } = await supabase.storage.from("product-images").upload(path, file, { cacheControl: "3600", contentType: file.type || undefined });
+    if (error) return { ok: false, error: error.message };
+    const { data } = supabase.storage.from("product-images").getPublicUrl(path);
+    return { ok: true, url: data.publicUrl, path };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+/** Daftar berkas di Drive aplikasi (images/ + videos/). */
+export async function listDriveFiles() {
+  if (!supabase) return null;
+  try {
+    const out = [];
+    for (const prefix of ["images", "videos"]) {
+      const { data, error } = await supabase.storage.from("product-images").list(prefix, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+      if (error) continue;
+      for (const f of data || []) {
+        if (!f.name || f.name === ".emptyFolderPlaceholder") continue;
+        const path = `${prefix}/${f.name}`;
+        out.push({ name: f.name, path, kind: prefix === "videos" ? "video" : "foto", url: supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl });
+      }
+    }
+    return out;
+  } catch (e) { console.warn("[SEPATUKITA] listDriveFiles:", e.message); return null; }
+}
+
+export async function deleteDriveFile(path) {
+  if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
+  const { error } = await supabase.storage.from("product-images").remove([path]);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}

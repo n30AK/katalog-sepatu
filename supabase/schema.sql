@@ -127,6 +127,14 @@ create policy "product_images_public_read" on storage.objects for select
 drop policy if exists "product_images_auth_write" on storage.objects;
 create policy "product_images_auth_write" on storage.objects for all to authenticated
   using (bucket_id = 'product-images') with check (bucket_id = 'product-images');
+-- Demo/manajemen dari aplikasi: anon boleh upload & hapus berkas etalase.
+-- Produksi: batasi ke authenticated dan kelola lewat login admin.
+drop policy if exists "product_images_anon_write" on storage.objects;
+create policy "product_images_anon_write" on storage.objects for insert to anon
+  with check (bucket_id = 'product-images');
+drop policy if exists "product_images_anon_delete" on storage.objects;
+create policy "product_images_anon_delete" on storage.objects for delete to anon
+  using (bucket_id = 'product-images');
 
 -- ── Fungsi pencarian (dipakai aplikasi bila perlu full-text search) ────────
 create or replace function public.search_products(q text)
