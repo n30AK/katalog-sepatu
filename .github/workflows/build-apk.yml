@@ -40,6 +40,39 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
+      - name: Publish build errors (annotations + summary)
+        if: failure()
+        run: |
+          python3 - << 'PYEOF'
+          import re, os
+          ws = os.environ.get("GITHUB_WORKSPACE", ".")
+          log = ""
+          try:
+              log = open(os.path.join(ws, "build.log"), errors="ignore").read()
+          except Exception as e:
+              print("::error title=Build log::tidak bisa membaca build.log: " + str(e))
+          picked = []
+          grab = False
+          for raw in log.splitlines():
+              l = raw.strip()
+              if "What went wrong" in l:
+                  grab = True
+              if grab and l:
+                  picked.append(l[:300])
+                  if len(picked) >= 14:
+                      grab = False
+              if re.search(r"(^e: file|error:|FAILED|Unresolved reference|Android resource linking failed)", l):
+                  if l not in picked:
+                      picked.append(l[:300])
+          if not picked:
+              picked = [x.strip()[:300] for x in log.splitlines() if x.strip()][-14:]
+          for l in picked[:24]:
+              esc = l.replace("%", "%25")
+              print(f"::error title=Build error::{esc}")
+          with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as f:
+              f.write("\n## ❌ Build error\n```\n" + "\n".join(picked) + "\n```\n")
+          PYEOF
+
       - name: Upload build log (selalu, untuk debugging)
         if: always()
         uses: actions/upload-artifact@v4
