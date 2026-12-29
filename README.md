@@ -113,3 +113,9 @@ Nike Air Force 1 '07 · Nike Dunk Low 'Panda' · Adidas Samba OG · Adidas Gazel
 
 ---
 *SEPATUKITA Indonesia — katalog sepatu digital untuk semua gaya & semua merk 🇮🇩*
+
+
+## 📦 Download APK (install langsung di Android)
+
+APK terbaru selalu tersedia di: **[SEPATUKITA.apk](https://github.com/n30AK/katalog-sepatu/releases/download/apk-terbaru/SEPATUKITA.apk)** — setiap build sukses otomatis memperbarui berkas di link itu.
+Cara install: unduh berkasnya → buka → ketuk **Install** (izinkan "install dari sumber tidak dikenal"/browser bila diminta) → selesai, aplikasi SEPATUKITA langsung bisa dibuka.

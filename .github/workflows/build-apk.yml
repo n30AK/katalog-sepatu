@@ -12,6 +12,9 @@ on:
       - "android/**"
       - ".github/workflows/build-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -91,3 +94,19 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK ke Release (link unduhan tetap)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk SEPATUKITA.apk
+          NOTES="APK terbaru SEPATUKITA — dibangun otomatis dari commit $GITHUB_SHA. Unduh SEPATUKITA.apk lalu install langsung di Android (izinkan instalasi dari browser/file bila diminta)."
+          if gh release view apk-terbaru >/dev/null 2>&1; then
+            gh release upload apk-terbaru SEPATUKITA.apk --clobber
+            gh release edit apk-terbaru --title "SEPATUKITA APK Terbaru" --notes "$NOTES"
+          else
+            gh release create apk-terbaru SEPATUKITA.apk SEPATUKITA.apk --title "SEPATUKITA APK Terbaru" --notes "$NOTES" --latest
+          fi
+          echo "📦 APK siap unduh: https://github.com/$GITHUB_REPOSITORY/releases/download/apk-terbaru/SEPATUKITA.apk" >> "$GITHUB_STEP_SUMMARY"
