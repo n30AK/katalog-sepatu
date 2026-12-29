@@ -1,0 +1,1043 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
+  discountPct, formatIDR, youtubeId,
+} from "./data.js";
+import { fetchBrands, fetchProducts, insertProduct, isSupabaseConfigured } from "./supabaseClient.js";
+
+const WA_NUMBER = "6281234567890"; // ← ganti nomor WhatsApp toko Anda di sini
+const ls = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const slugify = (s) =>
+  String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+const PRICE_FILTERS = [
+  { label: "Semua Harga", test: () => true },
+  { label: "Di bawah Rp500rb: Lokal Pride", test: (p) => p.price < 500000 },
+  { label: "Rp500rb – Rp1,5jt", test: (p) => p.price >= 500000 && p.price <= 1500000 },
+  { label: "Di atas Rp1,5jt: Premium", test: (p) => p.price > 1500000 },
+];
+
+const SORTS = [
+  { value: "featured", label: "Pilihan Editor" },
+  { value: "new", label: "Paling Baru" },
+  { value: "sold", label: "Terlaris" },
+  { value: "rating", label: "Rating Tertinggi" },
+  { value: "price-asc", label: "Harga Terendah" },
+  { value: "price-desc", label: "Harga Tertinggi" },
+];
+
+function Stars({ rating }) {
+  const full = Math.round(Number(rating || 0));
+  return <span className="stars" aria-label={`Rating ${rating}`}>{"★".repeat(full)}{"☆".repeat(5 - full)}</span>;
+}
+
+export default function App() {
+  const [products, setProducts] = useState([]);
+  const [brands, setBrands] = useState(FALLBACK_BRANDS);
+  const [source, setSource] = useState("memuat");
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState("home"); // home | cari | favorit | kelola
+  const [query, setQuery] = useState("");
+  const [history, setHistory] = useState(() => ls.get("sk-history", []));
+  const [brandFilter, setBrandFilter] = useState("Semua");
+  const [catFilter, setCatFilter] = useState("Semua");
+  const [priceIdx, setPriceIdx] = useState(0);
+  const [sort, setSort] = useState("featured");
+  const [favorites, setFavorites] = useState(() => ls.get("sk-favorites", []));
+  const [recent, setRecent] = useState(() => ls.get("sk-recent", []));
+  const [selected, setSelected] = useState(null);
+  const [size, setSize] = useState(null);
+  const [galleryIdx, setGalleryIdx] = useState(0);
+  const [toast, setToast] = useState("");
+  const [installEvt, setInstallEvt] = useState(null);
+  const searchRef = useRef(null);
+  const toastTimer = useRef(null);
+  // Komponen stabil ( Detail/Admin/BrandRail ) via ref-pattern: implementasi
+  // selalu memakai state terbaru, tapi identitas komponen tidak berubah antar
+  // render — iframe video & form admin tidak ter-remount saat state berubah.
+  const implRefs = { detail: useRef(null), admin: useRef(null), brand: useRef(null) };
+  const [DetailStable] = useState(() => (props) => implRefs.detail.current(props));
+  const [AdminStable] = useState(() => (props) => implRefs.admin.current(props));
+  const [BrandRailStable] = useState(() => (props) => implRefs.brand.current(props));
+
+  const showToast = (msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 2800);
+  };
+
+  // ── muat data (Supabase → fallback bawaan) ────────────────────────────────
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [p, b] = await Promise.all([fetchProducts(), fetchBrands()]);
+      if (!alive) return;
+      const custom = ls.get("sk-custom-products", []);
+      setProducts([...custom, ...p.products]);
+      setBrands(b?.length ? b : FALLBACK_BRANDS);
+      setSource(p.source);
+      setLoading(false);
+    })();
+    const onInstall = (e) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener("beforeinstallprompt", onInstall);
+    return () => { alive = false; window.removeEventListener("beforeinstallprompt", onInstall); };
+  }, []);
+
+  useEffect(() => ls.set("sk-favorites", favorites), [favorites]);
+  useEffect(() => ls.set("sk-recent", recent), [recent]);
+
+  const toggleFav = (id) => {
+    setFavorites((f) => {
+      const has = f.includes(id);
+      showToast(has ? "Dihapus dari favorit" : "Disimpan ke favorit ♥");
+      return has ? f.filter((x) => x !== id) : [...f, id];
+    });
+  };
+
+  const openProduct = (p) => {
+    setSelected(p); setSize(null); setGalleryIdx(0);
+    setRecent((r) => [p.id, ...r.filter((x) => x !== idOf(p))].slice(0, 8));
+    document.title = `${p.name} · SEPATUKITA`;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const idOf = (p) => p.id;
+
+  const submitSearch = (q) => {
+    const v = (q ?? query).trim();
+    if (!v) return;
+    const h = [v, ...history.filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, 8);
+    setHistory(h); ls.set("sk-history", h);
+  };
+
+  // ── filter + cari + urutkan ───────────────────────────────────────────────
+  const brandNameOf = (p) => p.brand || brandLabel(p.brand_slug);
+  const brandLabel = (slug) => brands.find((b) => b.slug === slug)?.name ?? slug ?? "Lainnya";
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let list = products.filter((p) => {
+      if (brandFilter !== "Semua" && brandNameOf(p) !== brandFilter) return false;
+      if (catFilter !== "Semua" && p.category !== catFilter) return false;
+      if (!PRICE_FILTERS[priceIdx].test(p)) return false;
+      if (q) {
+        const hay = `${p.name} ${brandNameOf(p)} ${p.category} ${p.colorway || ""} ${p.description || ""}`.toLowerCase();
+        if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+      }
+      return true;
+    });
+    const by = {
+      "price-asc": (a, b) => a.price - b.price,
+      "price-desc": (a, b) => b.price - a.price,
+      rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+      sold: (a, b) => (b.sold || 0) - (a.sold || 0),
+      new: (a, b) => Number(b.is_new) - Number(a.is_new) || (b.id || 0) - (a.id || 0),
+      featured: (a, b) => Number(b.is_featured) - Number(a.is_featured) || (b.sold || 0) - (a.sold || 0),
+    }[sort];
+    return by ? [...list].sort(by) : list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, query, brandFilter, catFilter, priceIdx, sort, brands]);
+
+  const featured = products.filter((p) => p.is_featured);
+  const hero = featured[0] || products[0];
+  const favProducts = products.filter((p) => favorites.includes(p.id));
+  const isUpload = (p) => String(p.id).startsWith("local-");
+  const etalaseProducts = [...products].sort((a, b) => {
+    const au = isUpload(a) ? 1 : 0, bu = isUpload(b) ? 1 : 0;
+    if (au !== bu) return bu - au;
+    const at = Date.parse(a.uploaded_at || a.created_at || "") || 0;
+    const bt = Date.parse(b.uploaded_at || b.created_at || "") || 0;
+    if (at !== bt) return bt - at;
+    const aid = isUpload(a) ? Number(String(a.id).replace("local-", "")) || 0 : 0;
+    const bid = isUpload(b) ? Number(String(b.id).replace("local-", "")) || 0 : 0;
+    if (aid !== bid) return bid - aid;
+    return Number(b.is_new) - Number(a.is_new) || Number(b.is_featured) - Number(a.is_featured) || (b.sold || 0) - (a.sold || 0);
+  });
+  const etalaseSpot = etalaseProducts[0];
+  const etalaseVisible = etalaseProducts.filter((p) => brandFilter === "Semua" || brandNameOf(p) === brandFilter);
+  const uploadCount = products.filter(isUpload).length;
+  const recentProducts = recent.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  const brandCounts = useMemo(() => {
+    const m = {};
+    products.forEach((p) => { const b = brandNameOf(p); m[b] = (m[b] || 0) + 1; });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, brands]);
+
+  const resetFilters = () => { setBrandFilter("Semua"); setCatFilter("Semua"); setPriceIdx(0); setQuery(""); };
+
+  const shareProduct = async (p) => {
+    const text = `${p.name} — ${formatIDR(p.price)} di SEPATUKITA`;
+    try {
+      if (navigator.share) await navigator.share({ title: p.name, text, url: location.href });
+      else { await navigator.clipboard.writeText(`${text} ${location.href}`); showToast("Link produk disalin ✓"); }
+    } catch {}
+  };
+
+  const orderWA = (p) => {
+    if (!size) { showToast("Pilih ukuran sepatu dulu ya 👟"); return; }
+    const msg = `Halo SEPATUKITA! Saya mau pesan:\n\n• ${p.name} (${brandNameOf(p)})\n• Ukuran EU ${size}\n• Harga ${formatIDR(p.price)}\n\nMohon info stok & pembayaran. Terima kasih!`;
+    window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
+  };
+
+  // ── komponen kecil ────────────────────────────────────────────────────────
+  const badgeOf = (p) => p.badge || (discountPct(p) ? `-${discountPct(p)}%` : "");
+
+  const ProductCard = ({ p }) => (
+    <article className="card" onClick={() => openProduct(p)}>
+      <div className="card-img">
+        <img src={p.image_url} alt={p.name} loading="lazy" onError={(e) => (e.currentTarget.src = "/images/koleksi-dinding.jpg")} />
+        {badgeOf(p) && <span className="badge">{badgeOf(p)}</span>}
+        <button className={`fav-btn ${favorites.includes(p.id) ? "on" : ""}`} aria-label="Favorit"
+          onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}>♥</button>
+        {p.video_url && <span className="video-chip">▶ Video</span>}
+      </div>
+      <div className="card-body">
+        <div className="card-brand">{brandNameOf(p)} · {p.category}</div>
+        <h3>{p.name}</h3>
+        <div className="card-meta"><Stars rating={p.rating} /> <span>{Number(p.rating || 0).toFixed(1)} · Terjual {Number(p.sold || 0).toLocaleString("id-ID")}</span></div>
+        <div className="price-row">
+          <strong>{formatIDR(p.price)}</strong>
+          {discountPct(p) > 0 && <s>{formatIDR(p.original_price)}</s>}
+        </div>
+      </div>
+    </article>
+  );
+
+  const SearchBar = ({ autoFocus = false, big = false }) => (
+    <form className={`searchbar ${big ? "big" : ""}`} onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
+      <span className="search-icon">⌕</span>
+      <input ref={autoFocus ? searchRef : undefined} value={query} autoFocus={autoFocus}
+        onChange={(e) => setQuery(e.target.value)} placeholder="Cari sepatu, merk, kategori… mis. “Nike Dunk”" />
+      {query ? <button type="button" className="clear-btn" onClick={() => setQuery("")}>✕</button> : null}
+      <button type="submit" className="search-go">Cari</button>
+    </form>
+  );
+
+  implRefs.detail.current = DetailView;
+  implRefs.admin.current = AdminPage;
+  implRefs.brand.current = BrandRail;
+
+  // ═══════════════════════ TAMPILAN UTAMA ══════════════════════════════════
+  return (
+    <div className="app">
+      {/* Masthead majalah */}
+      <header className="masthead">
+        <div className="mast-top">
+          <span>Edisi № 29 · {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+          <span className="mast-top-right">
+            {installEvt && <button className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install Aplikasi</button>}
+            <span className="source-pill" title="Sumber data katalog">{source === "supabase" ? "● Supabase Live" : source === "memuat" ? "Memuat…" : "● Data Bawaan"}</span>
+          </span>
+        </div>
+        <h1 className="logo" onClick={() => { setTab("home"); setSelected(null); }}>SEPATU<span>KITA</span></h1>
+        <p className="tagline">MAJALAH KATALOG SEPATU DIGITAL — foto · harga · video review · semua merk</p>
+        <nav className="topnav">
+          {[["home", "Beranda"], ["etalase", "🏪 Etalase"], ["cari", "Cari Produk"], ["favorit", `Favorit (${favorites.length})`], ["kelola", "Kelola + AI Studio"]].map(([k, label]) => (
+            <button key={k} className={tab === k && !selected ? "active" : ""} onClick={() => { setTab(k); setSelected(null); }}>{label}</button>
+          ))}
+        </nav>
+      </header>
+
+      <div className="ticker" aria-hidden>
+        <div className="ticker-track">
+          {Array(2).fill("🔥 PROMO AKHIR TAHUN — diskon hingga 30% · Gratis ongkir mulai Rp500rb · Compass & Ventela: karya anak negeri 🇮🇩 · Setiap produk ada video review-nya · ").join("")}
+        </div>
+      </div>
+
+      <main>
+        {selected ? (
+          /* ─────────────── DETAIL PRODUK ─────────────── */
+          <DetailStable p={selected} />
+        ) : tab === "cari" ? (
+          /* ─────────────── HALAMAN PENCARIAN ─────────────── */
+          <section className="page">
+            <h2 className="section-title">Pencarian Produk <small>{filtered.length} hasil untuk “{query || "semua"}”</small></h2>
+            <SearchBar autoFocus big />
+            {history.length > 0 && (
+              <div className="chips-row wrap">
+                <span className="chip-label">Terakhir dicari:</span>
+                {history.map((h) => <button key={h} className="chip" onClick={() => { setQuery(h); submitSearch(h); }}>{h}</button>)}
+                <button className="chip ghost" onClick={() => { setHistory([]); ls.set("sk-history", []); }}>Hapus riwayat</button>
+              </div>
+            )}
+            <div className="chips-row wrap">
+              <span className="chip-label">Populer:</span>
+              {POPULAR_SEARCHES.map((h) => <button key={h} className="chip hot" onClick={() => { setQuery(h); submitSearch(h); }}>🔥 {h}</button>)}
+            </div>
+            <BrandRailStable />
+            {filtered.length === 0 ? (
+              <div className="empty">
+                <div className="empty-emoji">👟</div>
+                <h3>Produk tidak ditemukan</h3>
+                <p>Coba kata kunci lain, atau reset filter di bawah ini.</p>
+                <button className="btn-primary" onClick={resetFilters}>Reset Semua Filter</button>
+              </div>
+            ) : (
+              <div className="grid">{filtered.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+            )}
+          </section>
+                ) : tab === "etalase" ? (
+          /* ─────────────── ETALASE PRODUK ─────────────── */
+          <section className="page">
+            <h2 className="section-title">🏪 Etalase Produk <small>{etalaseVisible.length} sepatu dipajang · {uploadCount} upload terbaru</small></h2>
+            <div className="etalase-banner">
+              <div>
+                <strong>Produk yang baru Anda upload otomatis dipajang di etalase ini</strong> — paling depan, di atas rak pertama. Tidak perlu mengatur apa pun!
+              </div>
+              <button className="btn-primary small" onClick={() => setTab("kelola")}>📸 Upload Produk Baru</button>
+            </div>
+            {etalaseSpot && (
+              <div className="etalase-spot" onClick={() => openProduct(etalaseSpot)}>
+                <img src={etalaseSpot.image_url} alt={etalaseSpot.name} />
+                <span className="spot-ribbon">✨ TERBARU DI ETALASE</span>
+                <div className="spot-body">
+                  <span className="card-brand">{brandNameOf(etalaseSpot)} · {etalaseSpot.category}</span>
+                  <h3>{etalaseSpot.name}</h3>
+                  <div className="price-row"><strong>{formatIDR(etalaseSpot.price)}</strong>{discountPct(etalaseSpot) > 0 && <s>{formatIDR(etalaseSpot.original_price)}</s>}<span className="watch-link">▶ Tonton videonya</span></div>
+                </div>
+              </div>
+            )}
+            <BrandRailStable />
+            {etalaseVisible.length === 0 ? (
+              <div className="empty"><div className="empty-emoji">🏪</div><h3>Etalase kosong untuk filter ini</h3><p>Coba merk lain, atau upload produk baru dari AI Studio.</p><button className="btn-primary" onClick={() => setTab("kelola")}>📸 Upload Produk Baru</button></div>
+            ) : (
+              <div className="shelf-grid">
+                {etalaseVisible.map((p) => (
+                  <div key={p.id} className="shelf-item">
+                    {isUpload(p) && <span className="upload-ribbon">⬆ UPLOAD BARU</span>}
+                    <ProductCard p={p} />
+                    <div className="shelf-plank" aria-hidden><i /><i /></div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="etalase-cta">
+              <h3>Punya sepatu baru? 📸</h3>
+              <p>Upload fotonya (atau generate dengan AI), isi harga & link video — Agen AI kami yang menulis deskripsinya. Sekali simpan, langsung mejeng di etalase ini.</p>
+              <button className="btn-primary" onClick={() => setTab("kelola")}>🤖 Buka AI Studio & Upload</button>
+            </div>
+          </section>
+        ) : tab === "favorit" ? (
+          /* ─────────────── FAVORIT ─────────────── */
+          <section className="page">
+            <h2 className="section-title">Favorit Saya <small>{favProducts.length} sepatu tersimpan</small></h2>
+            {favProducts.length === 0 ? (
+              <div className="empty">
+                <div className="empty-emoji">♥</div>
+                <h3>Belum ada favorit</h3>
+                <p>Tekan tombol ♥ pada produk untuk menyimpannya di sini.</p>
+                <button className="btn-primary" onClick={() => setTab("home")}>Jelajahi Katalog</button>
+              </div>
+            ) : <div className="grid">{favProducts.map((p) => <ProductCard key={p.id} p={p} />)}</div>}
+            {recentProducts.length > 0 && <>
+              <h2 className="section-title" style={{ marginTop: 36 }}>Baru Saja Dilihat</h2>
+              <div className="grid">{recentProducts.map((p) => <ProductCard key={"r" + p.id} p={p} />)}</div>
+            </>}
+          </section>
+        ) : tab === "kelola" ? (
+          /* ─────────────── KELOLA / ADMIN MINI ─────────────── */
+          <AdminStable />
+        ) : (
+          /* ─────────────── BERANDA MAJALAH ─────────────── */
+          <>
+            <section className="hero">
+              <div className="hero-text">
+                <span className="issue-tag">EDISI KHUSUS · SNEAKERS & LIFESTYLE</span>
+                <h2>Langkah Pertama<br />Menuju <em>Gaya №1</em></h2>
+                <p>Jelajahi katalog sepatu ala majalah: foto produk jernih, harga dalam Rupiah, kelompok merk lengkap — dan <strong>video review untuk setiap produk</strong>. Ketuk produk untuk melihat videonya!</p>
+                <SearchBar big />
+                <div className="hero-stats">
+                  <span><strong>{products.length}</strong> produk</span>
+                  <span><strong>{brands.length}</strong> merk</span>
+                  <span><strong>{products.filter(p => p.video_url).length}</strong> video review</span>
+                </div>
+              </div>
+              {hero && (
+                <div className="cover" onClick={() => openProduct(hero)}>
+                  <img src={hero.image_url} alt={hero.name} />
+                  <div className="cover-caption">
+                    <span>SAMPUL EDISI INI</span>
+                    <strong>{brandNameOf(hero)} {hero.name}</strong>
+                    <span className="cover-price">{formatIDR(hero.price)} {discountPct(hero) > 0 && <s>{formatIDR(hero.original_price)}</s>}</span>
+                  </div>
+                  <div className="barcode">||||| || ||||| | ||||</div>
+                </div>
+              )}
+            </section>
+
+            <section className="page">
+              <h2 className="section-title">Pilihan Editor <small>kurasi terbaik minggu ini</small></h2>
+              <div className="h-scroll">
+                {featured.map((p) => (
+                  <div key={p.id} className="editor-card" onClick={() => openProduct(p)}>
+                    <img src={p.image_url} alt={p.name} loading="lazy" />
+                    <div className="editor-body">
+                      <span className="card-brand">{brandNameOf(p)} · {formatIDR(p.price)}</span>
+                      <h3>{p.name}</h3>
+                      <span className="watch-link">▶ Tonton videonya</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <h2 className="section-title" style={{ marginTop: 40 }}>🏪 Etalase Produk <small>upload terbaru otomatis tampil di sini</small> <button type="button" className="mini-link" onClick={() => setTab("etalase")}>Lihat Semua Etalase →</button></h2>
+              <div className="shelf-grid home-shelf">
+                {etalaseProducts.slice(0, 6).map((p) => (
+                  <div key={p.id} className="shelf-item">
+                    {isUpload(p) && <span className="upload-ribbon">⬆ UPLOAD BARU</span>}
+                    <ProductCard p={p} />
+                    <div className="shelf-plank" aria-hidden><i /><i /></div>
+                  </div>
+                ))}
+              </div>
+              <h2 className="section-title" style={{ marginTop: 40 }}>Jelajahi Berdasarkan Merk</h2>
+              <BrandRailStable />
+              <div className="chips-row wrap">
+                {CATEGORIES.map((c) => (
+                  <button key={c} className={`chip ${catFilter === c ? "on" : ""}`} onClick={() => setCatFilter(c)}>{c}</button>
+                ))}
+              </div>
+
+              <div className="catalog-head">
+                <h2 className="section-title" style={{ margin: 0 }}>Katalog Produk <small>{filtered.length} sepatu</small></h2>
+                <div className="catalog-tools">
+                  <select value={priceIdx} onChange={(e) => setPriceIdx(Number(e.target.value))} aria-label="Filter harga">
+                    {PRICE_FILTERS.map((f, i) => <option key={f.label} value={i}>{f.label}</option>)}
+                  </select>
+                  <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Urutkan">
+                    {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="grid">{Array(6).fill(0).map((_, i) => <div key={i} className="card skeleton"><div className="sk sk-img" /><div className="sk sk-line" /><div className="sk sk-line short" /></div>)}</div>
+              ) : filtered.length === 0 ? (
+                <div className="empty"><div className="empty-emoji">🔍</div><h3>Tidak ada produk cocok</h3><p>Ubah filter merk / kategori / harga, atau reset semuanya.</p><button className="btn-primary" onClick={resetFilters}>Reset Filter</button></div>
+              ) : (
+                <div className="grid">{filtered.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+              )}
+
+              <h2 className="section-title" style={{ marginTop: 48 }}>Galeri Merk <small>klik untuk memfilter katalog</small></h2>
+              <div className="brand-showcase">
+                {brands.map((b) => {
+                  const first = products.find((p) => brandNameOf(p) === b.name);
+                  const count = brandCounts[b.name] || 0;
+                  if (!count) return null;
+                  return (
+                    <div key={b.slug || b.name} className="brand-card" style={{ "--brand": b.color || "#111" }}
+                      onClick={() => { setBrandFilter(b.name); window.scrollTo({ top: 700, behavior: "smooth" }); }}>
+                      <div className="brand-avatar">{b.name.replace(/[^A-Za-z ]/g, "").split(" ").map(w => w[0]).slice(0, 2).join("")}</div>
+                      <strong>{b.name}</strong>
+                      <span>{count} produk</span>
+                      <small>{b.tagline}</small>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <section className="feature-band">
+                <img src="/images/koleksi-dinding.jpg" alt="Koleksi sneakers" loading="lazy" />
+                <div>
+                  <span className="issue-tag">RUBRIK · KOLEKTOR'S CORNER</span>
+                  <h3>Koleksi itu bukan sekadar sepatu — ia cerita yang kamu pakai.</h3>
+                  <p>Mulai dari Air Force 1 klasik sampai Compass kebanggaan Indonesia, setiap pasang di katalog ini dilengkapi video review agar kamu bisa menilai sendiri kualitas, fitting, dan gayanya sebelum membeli. Selamat berburu, Sneakerhead!</p>
+                  {installEvt && <button className="btn-primary" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install SEPATUKITA di HP</button>}
+                </div>
+              </section>
+            </section>
+          </>
+        )}
+      </main>
+
+      <footer className="footer">
+        <div className="footer-logo">SEPATU<span>KITA</span></div>
+        <p>Majalah katalog sepatu digital · Mojokerto, Jawa Timur 🇮🇩</p>
+        <p className="footer-small">Data produk tersimpan di Supabase{source === "supabase" ? " (live)" : ""}. Foto: katalog merk & marketplace. Video: YouTube.</p>
+      </footer>
+
+      {/* Navigasi bawah ala aplikasi Android */}
+      <nav className="bottomnav">
+        {[["home", "🏠", "Beranda"], ["etalase", "🏪", "Etalase"], ["cari", "⌕", "Cari"], ["favorit", "♥", `Favorit${favorites.length ? ` (${favorites.length})` : ""}`], ["kelola", "🤖", "AI Studio"]].map(([k, icon, label]) => (
+          <button key={k} className={tab === k && !selected ? "active" : ""} onClick={() => { setTab(k); setSelected(null); }}>
+            <span className="bn-icon">{icon}</span><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+
+  // ── rail merk ─────────────────────────────────────────────────────────────
+  function BrandRail() {
+    const names = ["Semua", ...Object.keys(brandCounts).sort()];
+    return (
+      <div className="brand-rail">
+        {names.map((n) => (
+          <button key={n} className={`brand-pill ${brandFilter === n ? "on" : ""}`} onClick={() => setBrandFilter(n)}>
+            {n === "Semua" ? "🌐 Semua Merk" : n}
+            <small>{n === "Semua" ? products.length : brandCounts[n]}</small>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  // ── detail produk ─────────────────────────────────────────────────────────
+  function DetailView({ p }) {
+    const vid = youtubeId(p.video_url);
+    const gallery = p.gallery?.length ? p.gallery : [p.image_url];
+    const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
+    useEffect(() => { window.scrollTo({ top: 0 }); }, [p.id]);
+    return (
+      <section className="page detail">
+        <button className="back-btn" onClick={() => { setSelected(null); document.title = "SEPATUKITA — Majalah Katalog Sepatu"; }}>← Kembali ke Katalog</button>
+        <div className="detail-grid">
+          <div className="detail-media">
+            <div className="detail-main-img">
+              <img src={gallery[galleryIdx] || p.image_url} alt={p.name} />
+              {badgeOf(p) && <span className="badge big">{badgeOf(p)}</span>}
+            </div>
+            {gallery.length > 1 && (
+              <div className="thumbs">
+                {gallery.map((g, i) => <img key={i} src={g} className={i === galleryIdx ? "on" : ""} onClick={() => setGalleryIdx(i)} alt="" />)}
+              </div>
+            )}
+          </div>
+          <div className="detail-info">
+            <button className="brand-link" onClick={() => { setSelected(null); setBrandFilter(brandNameOf(p)); setTab("home"); }}>
+              {brandNameOf(p)} · lihat semua produk merk ini →
+            </button>
+            <h2>{p.name}</h2>
+            <div className="card-meta big"><Stars rating={p.rating} /> <span>{Number(p.rating || 0).toFixed(1)} · Terjual {Number(p.sold || 0).toLocaleString("id-ID")} · {p.category}</span></div>
+            <div className="detail-price">
+              <strong>{formatIDR(p.price)}</strong>
+              {discountPct(p) > 0 && <><s>{formatIDR(p.original_price)}</s><span className="off">HEMAT {discountPct(p)}%</span></>}
+            </div>
+            <p className="desc">{p.description}</p>
+            <div className="specs">
+              {p.material && <div><span>Material</span><strong>{p.material}</strong></div>}
+              {p.colorway && <div><span>Colorway</span><strong>{p.colorway}</strong></div>}
+              <div><span>Kategori</span><strong>{p.category}</strong></div>
+              <div><span>Merk</span><strong>{brandNameOf(p)}</strong></div>
+            </div>
+            <h4 className="size-title">Pilih Ukuran (EU) {size && <span className="size-chosen">— EU {size}</span>}</h4>
+            <div className="sizes">
+              {(p.sizes || []).map((s) => (
+                <button key={s} className={size === s ? "on" : ""} onClick={() => setSize(s)}>{s}</button>
+              ))}
+            </div>
+            <div className="detail-actions">
+              <button className="btn-primary grow" onClick={() => orderWA(p)}>🟢 Pesan via WhatsApp</button>
+              <button className={`icon-action ${favorites.includes(p.id) ? "on" : ""}`} onClick={() => toggleFav(p.id)} aria-label="Favorit">♥</button>
+              <button className="icon-action" onClick={() => shareProduct(p)} aria-label="Bagikan">↗</button>
+            </div>
+            {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+          </div>
+        </div>
+
+        {/* ── VIDEO PRODUK ── */}
+        <div className="video-section">
+          <h3 className="section-title">🎬 Video: {p.video_title || `Review ${p.name}`}</h3>
+          {vid ? (
+            <>
+              <div className="video-frame">
+                <iframe src={`https://www.youtube-nocookie.com/embed/${vid}`} title={p.name}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
+              </div>
+              <a className="btn-video" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka di YouTube</a>
+            </>
+          ) : p.video_url ? (
+            <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
+              <img src={p.image_url} alt="" />
+              <span className="play-badge">▶</span>
+              <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name} — buka di YouTube</small></span>
+            </a>
+          ) : (
+            <p className="hint">Video untuk produk ini belum tersedia.</p>
+          )}
+        </div>
+
+        {related.length > 0 && (
+          <>
+            <h3 className="section-title">Kamu Mungkin Juga Suka</h3>
+            <div className="h-scroll">{related.map((r) => <ProductCard key={r.id} p={r} />)}</div>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  // ── admin mini tambah produk + AI STUDIO multi-agen ───────────────────────
+  function AdminPage() {
+    const init = { name: "", brand_slug: brands[0]?.slug || "", category: "Lifestyle", price: "", original_price: "", image_url: "", video_url: "", description: "", material: "", colorway: "", badge: "BARU" };
+    const [form, setForm] = useState(init);
+    const [busy, setBusy] = useState(false);
+    const [dragOver, setDragOver] = useState(false);
+    const [palette, setPalette] = useState([]);
+    const [copyVariants, setCopyVariants] = useState([]);
+    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle" });
+    const [agentLog, setAgentLog] = useState([]);
+    const [genStyle, setGenStyle] = useState("Studio Catalog");
+    const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
+    const [genImg, setGenImg] = useState("");
+    const [genBusy, setGenBusy] = useState(false);
+    const custom = products.filter((p) => String(p.id).startsWith("local-"));
+    const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const brandOf = (f) => brands.find((b) => b.slug === f.brand_slug)?.name || f.brand_slug;
+
+    const logAgent = (agent, msg) => {
+      if (agent) setAgentStatus((s) => ({ ...s, [agent]: "done" }));
+      setAgentLog((l) => [...l, `${new Date().toLocaleTimeString("id-ID")} · ${msg}`].slice(-40));
+    };
+    const runAgent = (agent) => setAgentStatus((s) => ({ ...s, [agent]: "run" }));
+
+    // ── 📸 Agen Gambar: analisis palet warna dari foto (canvas lokal) ──
+    const analyzePalette = (src) =>
+      new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            try {
+              const c = document.createElement("canvas");
+              c.width = 80; c.height = 80;
+              const g = c.getContext("2d", { willReadFrequently: true });
+              g.drawImage(img, 0, 0, 80, 80);
+              const d = g.getImageData(0, 0, 80, 80).data;
+              const buckets = new Map();
+              for (let i = 0; i < d.length; i += 16) {
+                const r = d[i], gg = d[i + 1], b = d[i + 2];
+                const key = `${r >> 5},${gg >> 5},${b >> 5}`;
+                const cur = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+                cur.r += r; cur.g += gg; cur.b += b; cur.n++;
+                buckets.set(key, cur);
+              }
+              const top = [...buckets.values()].sort((a, b) => b.n - a.n).slice(0, 5)
+                .map((v) => "#" + [v.r / v.n, v.g / v.n, v.b / v.n].map((x) => Math.round(x).toString(16).padStart(2, "0")).join(""));
+              resolve(top);
+            } catch { resolve([]); }
+          };
+          img.onerror = () => resolve([]);
+          img.src = src;
+        } catch { resolve([]); }
+      });
+
+    const colorNameID = (hex) => {
+      const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), diff = max - min;
+      const light = (max + min) / 2, sat = diff === 0 ? 0 : diff / (1 - Math.abs(2 * light - 1));
+      if (light > 0.88) return "Putih/Krem";
+      if (sat < 0.14) return light < 0.18 ? "Hitam" : light > 0.75 ? "Abu Muda" : "Abu";
+      let h = 0;
+      if (diff) {
+        if (max === r) h = ((g - b) / diff) % 6;
+        else if (max === g) h = (b - r) / diff + 2;
+        else h = (r - g) / diff + 4;
+      }
+      h *= 60; if (h < 0) h += 360;
+      if (h < 15 || h >= 345) return light > 0.65 ? "Merah Muda" : "Merah";
+      if (h < 45) return "Jingga";
+      if (h < 75) return "Kuning";
+      if (h < 165) return "Hijau";
+      if (h < 255) return "Biru";
+      return "Ungu";
+    };
+
+    // ── kompres foto upload agar muat di etalase & localStorage ──
+    const compressFile = (file) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const max = 1200, scale = Math.min(1, max / Math.max(img.width, img.height));
+            const c = document.createElement("canvas");
+            c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+    const handleImageFile = async (file) => {
+      if (!file) return;
+      if (!file.type.startsWith("image/")) { showToast("File harus berupa gambar ya 📸"); return; }
+      try {
+        runAgent("img");
+        const dataUrl = await compressFile(file);
+        setForm((f) => ({ ...f, image_url: dataUrl }));
+        const pal = await analyzePalette(dataUrl);
+        setPalette(pal);
+        if (pal.length) {
+          const names = [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ");
+          setForm((f) => ({ ...f, colorway: f.colorway || names }));
+          logAgent("img", `📸 Agen Gambar: foto diupload & dikompres, palet ${pal.join(" ")}, warna terdeteksi: ${names}`);
+        } else logAgent("img", "📸 Agen Gambar: foto diupload dan siap dipajang di etalase");
+        showToast("Foto terpasang ✓ — klik Simpan, otomatis masuk Etalase 🏪");
+      } catch { showToast("Gagal membaca foto, coba gambar lain"); setAgentStatus((s) => ({ ...s, img: "idle" })); }
+    };
+
+    // ── ✨ Generator Gambar AI (Pollinations — gratis, tanpa API key) ──
+    const STYLE_PROMPTS = {
+      "Studio Catalog": "clean seamless studio background, soft shadow, centered product photography",
+      "Street Editorial": "worn by a young model with street style outfit, urban city background, natural light, editorial magazine photo",
+      "Lifestyle Action": "dynamic action shot on a city street, vibrant colors, motion energy",
+      "Marketplace White": "pure white background, e-commerce marketplace product photo, sharp focus, no props",
+    };
+    const buildGenPrompt = (f = form) =>
+      `${brandOf(f)} ${f.name || "sneakers"} ${f.category} shoes ${f.colorway || ""}, ${STYLE_PROMPTS[genStyle] || ""}, professional product photography, ultra detailed`;
+    const generateImage = (f = form, seed = genSeed) => {
+      runAgent("img");
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(buildGenPrompt(f))}?width=1024&height=1024&nologo=true&seed=${seed}`;
+      setGenImg(url); setGenBusy(true);
+      logAgent(null, "✨ Agen Gambar AI sedang melukis foto produk… (seed " + seed + ")");
+      return url;
+    };
+    const useGeneratedImage = () => {
+      if (!genImg) return;
+      setForm((f) => ({ ...f, image_url: genImg }));
+      logAgent("img", "📸 Agen Gambar: hasil generate AI dipasang sebagai foto produk");
+      showToast("Gambar AI terpasang ✓ — klik Simpan agar tampil di Etalase");
+    };
+
+    // ── ✍️ Agen Copywriter: 3 varian deskripsi marketing ──
+    const CAT_DESC = {
+      Lifestyle: "gaya sehari-hari yang effortless namun tetap standout",
+      Running: "performa lari yang ringan, stabil, dan menyerap benturan dengan baik",
+      Skate: "grip papan dan daya tahan untuk sesi skate seharian",
+      Klasik: "siluet legendaris yang tak lekang oleh waktu",
+      "Lokal Indonesia": "kualitas buatan Indonesia yang membanggakan",
+    };
+    const genCopies = (f = form) => {
+      const brand = brandOf(f), cat = CAT_DESC[f.category] || CAT_DESC.Lifestyle;
+      const mat = f.material || "material pilihan yang awet";
+      const cw = f.colorway || "warna elegan";
+      const pricePart = f.price ? ` dengan harga ${formatIDR(Number(f.price))}` : "";
+      const name = f.name || `Sneakers ${brand}`;
+      return [
+        `${name} dari ${brand} — pasangan sempurna untuk ${cat}. Dibalut ${mat} dengan colorway ${cw}, sepatu ini nyaman dipakai dari pagi sampai malam${pricePart}. Cocok dipadukan dengan outfit kasual maupun semi-formal. Dapatkan sekarang di SEPATUKITA!`,
+        `Tampil beda dengan ${name}! Kolaborasi ${mat} dan desain khas ${brand} memberikan ${cat}. Colorway ${cw} mudah dipadukan dengan berbagai gaya${pricePart}. Stok terbatas — amankan ukuranmu sebelum kehabisan!`,
+        `Editor's pick: ${name}. ${brand} menghadirkan ${cat} dalam balutan ${mat}. Warna ${cw} yang versatile membuatnya jadi andalan harian${pricePart}. Nyaman dari langkah pertama, percaya diri di setiap langkah berikutnya.`,
+      ];
+    };
+    const runCopyAgent = (f = form) => {
+      runAgent("copy");
+      const vars = genCopies(f);
+      setCopyVariants(vars);
+      setForm((prev) => ({ ...prev, description: prev.description || vars[0] }));
+      logAgent("copy", `✍️ Agen Copywriter membuat ${vars.length} varian deskripsi — klik varian untuk memakai`);
+    };
+
+    // ── 🎬 Agen Video: pastikan produk punya link video ──
+    const runVideoAgent = (f = form) => {
+      runAgent("video");
+      if (f.video_url && youtubeId(f.video_url)) {
+        logAgent("video", `🎬 Agen Video: link YouTube valid (ID ${youtubeId(f.video_url)}) — akan ter-embed otomatis di halaman produk`);
+        return f;
+      }
+      if (f.video_url) {
+        logAgent("video", "🎬 Agen Video: link video tersimpan, akan dibuka sebagai tombol tonton");
+        return f;
+      }
+      const q = `${brandOf(f)} ${f.name || "sneakers"} review on feet`;
+      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+      setForm((prev) => ({ ...prev, video_url: url }));
+      logAgent("video", `🎬 Agen Video: membuat tautan pencarian review YouTube “${q}”`);
+      return { ...f, video_url: url };
+    };
+
+    // ── 🏷️ Agen Katalog: kategori, badge, slug, kata kunci ──
+    const runMetaAgent = (f = form) => {
+      runAgent("meta");
+      const hay = `${f.name} ${f.description} ${f.category}`.toLowerCase();
+      let cat = f.category;
+      if (/lari|running|marathon|kayano|pegasus/.test(hay)) cat = "Running";
+      else if (/skate|old skool|authentic/.test(hay)) cat = "Skate";
+      else if (/chuck|converse|klasik|vintage|club c/.test(hay)) cat = "Klasik";
+      else if (/compass|ventela|lokal|indonesia/.test(hay)) cat = "Lokal Indonesia";
+      const price = Number(f.price) || 0, orig = Number(f.original_price) || 0;
+      const pct = orig > price && price > 0 ? Math.round((1 - price / orig) * 100) : 0;
+      const badge = pct >= 10 ? `-${pct}%` : cat === "Lokal Indonesia" && price > 0 && price < 500000 ? "LOKAL FAVORIT 🇮🇩" : "BARU";
+      const slug = slugify(`${brandOf(f)} ${f.name}`);
+      const tags = [...new Set([brandOf(f).toLowerCase(), cat.toLowerCase(), f.colorway.toLowerCase(), ...String(f.name).toLowerCase().split(/\s+/).filter((w) => w.length > 2), "sepatu", "sneakers"])].filter(Boolean);
+      setForm((prev) => ({ ...prev, category: cat, badge }));
+      logAgent("meta", `🏷️ Agen Katalog: kategori “${cat}”, badge “${badge}”, slug ${slug}, kata kunci: ${tags.join(", ")}`);
+      return { ...f, category: cat, badge };
+    };
+
+    // ── 🚀 Orkestrasi: jalankan semua agen berurutan ──
+    const runAllAgents = async () => {
+      const f0 = { ...form };
+      setAgentLog([]);
+      logAgent(null, "🚀 Orkestrator: menjalankan 4 agen secara berurutan…");
+      // 1) Agen Gambar
+      runAgent("img");
+      let f1 = f0;
+      if (f0.image_url.startsWith("data:")) {
+        const pal = await analyzePalette(f0.image_url);
+        setPalette(pal);
+        const names = pal.length ? [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ") : "";
+        if (names) { setForm((p) => ({ ...p, colorway: p.colorway || names })); f1 = { ...f1, colorway: f1.colorway || names }; }
+        logAgent("img", `📸 Agen Gambar: menganalisis foto upload — palet ${pal.join(" ") || "(tidak terbaca)"}${names ? ", warna: " + names : ""}`);
+      } else if (f0.image_url) {
+        const pal = await analyzePalette(f0.image_url);
+        if (pal.length) setPalette(pal);
+        logAgent("img", `📸 Agen Gambar: foto dari URL dipakai${pal.length ? " — palet " + pal.join(" ") : ""}`);
+      } else {
+        generateImage(f0);
+        logAgent("img", "📸 Agen Gambar: tidak ada foto — membuat gambar AI (preview muncul di panel generator)");
+        f1 = { ...f1, image_url: "__GENERATING__" };
+      }
+      await sleep(450);
+      // 2) Agen Copywriter
+      const vars = genCopies(f1);
+      setCopyVariants(vars);
+      if (!f1.description) setForm((p) => ({ ...p, description: vars[0] }));
+      logAgent("copy", `✍️ Agen Copywriter: ${vars.length} varian deskripsi dibuat${f1.description ? " (deskripsi Anda dipertahankan)" : ""}`);
+      await sleep(450);
+      // 3) Agen Video
+      const f2 = runVideoAgent(f1);
+      await sleep(450);
+      // 4) Agen Katalog
+      runMetaAgent({ ...f2, description: f2.description || vars[0] });
+      await sleep(300);
+      logAgent(null, "✅ Semua agen selesai! Periksa isian form, lalu klik “Simpan & Pasang di Etalase” — atau klik “Pakai Gambar Ini” bila gambar AI sedang dibuat.");
+      showToast("🤖 Semua agen AI selesai — periksa form lalu simpan ke etalase");
+    };
+
+    const submit = async (e) => {
+      e.preventDefault();
+      if (!form.name || !form.price || !form.image_url) { showToast("Nama, harga, dan foto wajib diisi (upload foto / generate AI di AI Studio)"); return; }
+      if (form.image_url === "__GENERATING__") { showToast("Gambar AI masih dibuat — tunggu preview-nya lalu klik “Pakai Gambar Ini”"); return; }
+      setBusy(true);
+      const brand = brands.find((b) => b.slug === form.brand_slug);
+      const tags = [...new Set([brand?.name || form.brand_slug, form.category, form.colorway, ...form.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
+      const row = {
+        slug: slugify(form.name) + "-" + Date.now().toString().slice(-5),
+        brand_slug: form.brand_slug, brand: brand?.name || form.brand_slug, brand_name: brand?.name || form.brand_slug,
+        name: form.name, category: form.category, price: Number(form.price), original_price: Number(form.original_price) || null,
+        image_url: form.image_url, gallery: [form.image_url],
+        video_url: form.video_url || `https://www.youtube.com/results?search_query=${encodeURIComponent((brand?.name || "") + " " + form.name + " review")}`,
+        video_title: `Review ${form.name}`, description: form.description,
+        material: form.material, colorway: form.colorway, tags,
+        rating: 5.0, sold: 0, badge: form.badge || "BARU", is_new: true, is_featured: false,
+        sizes: [38, 39, 40, 41, 42, 43, 44, 45],
+        uploaded_at: new Date().toISOString(),
+      };
+      if (isSupabaseConfigured) {
+        const clean = {
+          name: row.name, slug: row.slug, category: row.category, price: row.price, original_price: row.original_price,
+          image_url: row.image_url.startsWith("data:") ? null : row.image_url, gallery: row.gallery.filter((g) => !g.startsWith("data:")),
+          video_url: row.video_url, video_title: row.video_title, description: row.description,
+          material: row.material, colorway: row.colorway, rating: row.rating, sold: 0,
+          badge: row.badge, is_new: true, is_featured: false, is_active: true, sizes: row.sizes,
+          brand_id: brand?.id || null, brand_name: row.brand_name,
+        };
+        if (!clean.image_url) { setBusy(false); showToast("Foto hasil upload/generate belum bisa ke Supabase — gunakan URL foto, atau simpan lokal dulu"); return; }
+        const res = await insertProduct(clean);
+        setBusy(false);
+        if (res.ok) {
+          showToast("✓ Produk tersimpan di Supabase & tampil di Etalase!");
+          setForm(init); setPalette([]); setCopyVariants([]);
+          const { products: np } = await fetchProducts();
+          setProducts((cur) => [...np.products, ...cur.filter((c) => String(c.id).startsWith("local-"))]);
+          logAgent(null, "🏪 Produk baru dipasang di Etalase dari Supabase");
+          return;
+        }
+        showToast("Gagal simpan ke Supabase: " + res.error);
+        return;
+      }
+      const local = { ...row, id: "local-" + Date.now() };
+      const all = [local, ...ls.get("sk-custom-products", [])];
+      ls.set("sk-custom-products", all);
+      setProducts((cur) => [local, ...cur]);
+      setForm(init); setPalette([]); setCopyVariants([]); setBusy(false);
+      logAgent(null, "🏪 Produk baru dipasang di Etalase (lokal) — buka tab Etalase untuk melihatnya");
+      showToast("✓ Produk baru otomatis tampil di Etalase 🏪 (mode lokal)");
+    };
+
+    const removeCustom = (id) => {
+      ls.set("sk-custom-products", ls.get("sk-custom-products", []).filter((c) => c.id !== id));
+      setProducts((cur) => cur.filter((c) => c.id !== id));
+      showToast("Produk dihapus dari etalase");
+    };
+
+    const copySql = async () => {
+      try {
+        const txt = await fetch("/schema.sql").then((r) => r.text());
+        await navigator.clipboard.writeText(txt);
+        showToast("✓ SQL disalin — tempel di SQL Editor Supabase lalu Run");
+      } catch { showToast("Gagal menyalin — gunakan tombol Unduh"); }
+    };
+
+    const statusPill = (s) =>
+      s === "run" ? <span className="agent-status run">⚙ Berjalan…</span>
+      : s === "done" ? <span className="agent-status done">✓ Selesai</span>
+      : <span className="agent-status idle">Siaga</span>;
+
+    return (
+      <section className="page">
+        <h2 className="section-title">Kelola Katalog + AI Studio <small>multi-agen AI · upload/generate foto · otomatis masuk etalase</small></h2>
+
+        {/* ─────── 🤖 AI STUDIO — MULTI AGEN ─────── */}
+        <div className="ai-studio">
+          <div className="ai-head">
+            <div>
+              <h3>🤖 AI Studio — Multi-Agen Pembuat Produk</h3>
+              <p>Empat agen bekerja berurutan seperti tim produksi: <strong>Agen Gambar</strong> membuat/menganalisis foto, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Video</strong> menyiapkan link video, <strong>Agen Katalog</strong> merapikan kategori, badge & kata kunci. Upload foto produk terbaru → agen menganalisisnya → sekali simpan, produk <strong>otomatis dipajang di Etalase</strong>.</p>
+            </div>
+            <button type="button" className="btn-ai-run" onClick={runAllAgents}>🚀 Jalankan Semua Agen</button>
+          </div>
+          <div className="agent-grid">
+            <div className="agent-card">
+              <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
+              {statusPill(agentStatus.img)}
+              <small>Generator gambar AI + upload foto + deteksi palet warna</small>
+              <button type="button" onClick={() => generateImage()}>✨ Generate Gambar AI</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
+              {statusPill(agentStatus.copy)}
+              <small>3 varian deskripsi marketing siap pakai</small>
+              <button type="button" onClick={() => runCopyAgent()}>✍️ Buatkan Deskripsi</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">🎬</span><strong>Agen Video</strong>
+              {statusPill(agentStatus.video)}
+              <small>Validasi / buat link video review otomatis</small>
+              <button type="button" onClick={() => runVideoAgent()}>🎬 Siapkan Video</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">🏷️</span><strong>Agen Katalog</strong>
+              {statusPill(agentStatus.meta)}
+              <small>Kategori, badge diskon, slug & kata kunci SEO</small>
+              <button type="button" onClick={() => runMetaAgent()}>🏷️ Optimalkan Produk</button>
+            </div>
+          </div>
+
+          <div className="ai-panels">
+            <div className="ai-panel">
+              <h4>✨ Generator Gambar AI</h4>
+              <p className="ai-prompt-box">{buildGenPrompt(form)}</p>
+              <div className="form-2col">
+                <label>Gaya gambar<select value={genStyle} onChange={(e) => setGenStyle(e.target.value)}>
+                  {Object.keys(STYLE_PROMPTS).map((s) => <option key={s}>{s}</option>)}
+                </select></label>
+                <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
+              </div>
+              <div className="ai-row">
+                <button type="button" className="btn-primary small" onClick={() => generateImage()}>✨ Generate Gambar</button>
+                <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
+              </div>
+              {genBusy && <p className="hint">⏳ AI sedang melukis… beberapa detik ya.</p>}
+              {genImg && (
+                <div className="gen-preview">
+                  <img src={genImg} alt="Hasil generate AI"
+                    onLoad={() => { setGenBusy(false); logAgent("img", "📸 Agen Gambar: gambar AI selesai dibuat — klik “Pakai Gambar Ini” untuk memasangnya"); }}
+                    onError={() => { setGenBusy(false); logAgent("img", "⚠️ Agen Gambar: generator AI gagal dimuat (internet?) — silakan upload foto manual"); showToast("Generator AI gagal dimuat — coba upload foto"); }} />
+                  <button type="button" className="btn-primary small" onClick={useGeneratedImage}>📸 Pakai Gambar Ini ke Produk</button>
+                </div>
+              )}
+            </div>
+            <div className="ai-panel">
+              <h4>📤 Upload Foto Produk → Etalase</h4>
+              <label className={`dropzone ${dragOver ? "over" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); handleImageFile(e.dataTransfer.files?.[0]); }}>
+                <input type="file" accept="image/*" hidden onChange={(e) => handleImageFile(e.target.files?.[0])} />
+                <span className="dz-emoji">📸</span>
+                <strong>Seret & letakkan foto di sini, atau ketuk untuk memilih</strong>
+                <small>Foto otomatis dikompres, dianalisis palet warnanya oleh Agen Gambar, dan tampil di <strong>Etalase</strong> begitu produk disimpan.</small>
+              </label>
+              {form.image_url.startsWith("data:") && <img className="upload-thumb" src={form.image_url} alt="Foto upload" />}
+              {palette.length > 0 && (
+                <div>
+                  <span className="chip-label">Palet warna terdeteksi:</span>
+                  <div className="palette-row">
+                    {palette.map((hex) => (
+                      <button key={hex} type="button" className="palette-chip" onClick={() => { setForm((f) => ({ ...f, colorway: colorNameID(hex) })); showToast("Colorway diisi: " + colorNameID(hex)); }}>
+                        <span style={{ background: hex }} />{hex}<small>{colorNameID(hex)}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {copyVariants.length > 0 && (
+                <div>
+                  <span className="chip-label">Varian deskripsi dari Agen Copywriter (klik untuk pakai):</span>
+                  {copyVariants.map((v, i) => (
+                    <button key={i} type="button" className="copy-variant" onClick={() => { setForm((f) => ({ ...f, description: v })); showToast("Deskripsi varian " + (i + 1) + " dipakai ✓"); }}>{v}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="ai-log">
+            <strong>📟 Log Aktivitas Agen</strong>
+            {agentLog.length === 0 ? <p>Belum ada aktivitas. Klik “🚀 Jalankan Semua Agen” atau gunakan tombol pada kartu agen.</p>
+              : agentLog.map((l, i) => <div key={i}>{l}</div>)}
+          </div>
+        </div>
+
+        <div className="admin-grid">
+          <form className="admin-form" onSubmit={submit}>
+            <h3>➕ Tambah Produk Baru → Otomatis ke Etalase 🏪</h3>
+            <label>Nama produk *<input value={form.name} onChange={set("name")} placeholder="cth. Nike Air Max Pulse" required /></label>
+            <div className="form-2col">
+              <label>Merk<select value={form.brand_slug} onChange={set("brand_slug")}>{brands.map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}</select></label>
+              <label>Kategori<select value={form.category} onChange={set("category")}>{CATEGORIES.filter(c => c !== "Semua").map((c) => <option key={c}>{c}</option>)}</select></label>
+            </div>
+            <div className="form-2col">
+              <label>Harga (Rp) *<input type="number" min="0" value={form.price} onChange={set("price")} placeholder="1499000" required /></label>
+              <label>Harga coret (Rp)<input type="number" min="0" value={form.original_price} onChange={set("original_price")} placeholder="1799000" /></label>
+            </div>
+            <div className="form-2col">
+              <label>Material<input value={form.material} onChange={set("material")} placeholder="cth. Kulit + mesh" /></label>
+              <label>Colorway / Warna<input value={form.colorway} onChange={set("colorway")} placeholder="cth. Hitam / Gum" /></label>
+            </div>
+            <label>Badge etalase<input value={form.badge} onChange={set("badge")} placeholder="BARU / -20% / LOKAL FAVORIT 🇮🇩" /></label>
+            <label>URL Foto Produk *<input value={form.image_url} onChange={set("image_url")} placeholder="https://… — atau upload / generate di AI Studio di atas" required /></label>
+            <label>Link Video (YouTube)<input value={form.video_url} onChange={set("video_url")} placeholder="https://www.youtube.com/watch?v=… — atau klik agen video" /></label>
+            <label>Deskripsi<textarea value={form.description} onChange={set("description")} rows="3" placeholder="Ceritakan keunggulan sepatu ini… (atau minta Agen Copywriter)" /></label>
+            <button className="btn-primary" disabled={busy}>{busy ? "Menyimpan…" : "💾 Simpan & Pasang di Etalase 🏪"}</button>
+            <p className="hint">Status database: {isSupabaseConfigured ? "🟢 Supabase terhubung" : "🟡 Mode bawaan/lokal — isi .env (VITE_SUPABASE_URL & ANON_KEY) lalu jalankan supabase/schema.sql"}. Produk dari form ini <strong>otomatis muncul paling depan di Etalase & Beranda</strong>.</p>
+          </form>
+          <div className="admin-info">
+            <h3>📦 Produk Tambahan Anda ({custom.length}) 🏪</h3>
+            {custom.length === 0 ? <p className="hint">Belum ada. Produk dari form ini langsung muncul di <strong>Etalase</strong> (upload terbaru dipajang paling depan), beranda & pencarian.</p> :
+              custom.map((p) => (
+                <div key={p.id} className="custom-row">
+                  <img src={p.image_url} alt="" /><span><strong>{p.name}</strong><small>{formatIDR(p.price)} · 🏪 Di Etalase</small></span>
+                  <button type="button" onClick={() => { setTab("etalase"); setSelected(null); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Lihat</button>
+                  <button type="button" onClick={() => removeCustom(p.id)}>Hapus</button>
+                </div>
+              ))}
+            <h3 style={{ marginTop: 24 }}>🗄️ File Supabase: <code>supabase/schema.sql</code></h3>
+            <p className="hint">File ini <strong>ada di repo</strong> (branch <code>arena/ab6044a0-katalog-sepatu</code>, folder <code>supabase/</code>) — dan sudah disematkan ke aplikasi di bawah ini agar mudah ditemukan:</p>
+            <div className="ai-row">
+              <button type="button" className="btn-primary small" onClick={copySql}>📋 Salin SQL</button>
+              <a className="chip download-chip" href="/schema.sql" download="schema.sql">⬇ Unduh schema.sql</a>
+              <a className="chip" href="/schema.sql" target="_blank" rel="noreferrer">👁 Lihat SQL</a>
+            </div>
+            <p className="hint" style={{ marginTop: 10 }}>Cara run: Supabase Dashboard project Anda → <strong>SQL Editor</strong> → New query → tempel SQL (tombol Salin di atas) → <strong>Run</strong>. Lalu isi <code>.env</code> dengan URL + anon key.</p>
+            <h3 style={{ marginTop: 24 }}>💡 Cara kerja data</h3>
+            <p className="hint">1) Jalankan <code>supabase/schema.sql</code> sekali → tabel <code>products</code> & <code>brands</code> terisi 14 sepatu.<br />2) Isi <code>.env</code> dengan URL + anon key project.<br />3) Aplikasi (web, aplikasi Android, dan PWA) otomatis membaca katalog live dari Supabase. Ganti foto/harga/video di dashboard → langsung berubah di aplikasi & etalase.</p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+}

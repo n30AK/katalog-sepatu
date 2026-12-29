@@ -1,0 +1,3 @@
+# Salin ke android/local.properties lalu isi dari Supabase Dashboard → Project Settings → API
+SUPABASE_URL=https://psqoiotvsjdcrehqnnox.supabase.co
+SUPABASE_ANON_KEY=ISI_ANON_KEY_DI_SINI

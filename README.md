@@ -1,1 +1,109 @@
-# katalog-sepatu
+# 👟 SEPATUKITA — Majalah Katalog Sepatu Digital
+
+> 📄 **Mencari `supabase/schema.sql`?** File itu ada di repo ini pada folder [`supabase/schema.sql`](supabase/schema.sql) (branch `arena/ab6044a0-katalog-sepatu` — bukan di `main` sebelum PR digabung). Di dalam aplikasi web, buka tab **Kelola + AI Studio** → kartu "File Supabase" untuk **menyalin / mengunduh / melihat SQL** tersebut langsung dari aplikasi.
+
+Aplikasi katalog produk sepatu bergaya **majalah**: foto produk, **harga (Rp)**, **link video per produk**, pengelompokan **merk**, **pencarian produk**, dan halaman detail produk dengan video review yang bisa langsung ditonton/di-klik.
+
+Proyek ini dikerjakan otomatis di repo **n30AK/katalog-sepatu** dan disiapkan untuk backend **Supabase** project [`psqoiotvsjdcrehqnnox`](https://supabase.com/dashboard/project/psqoiotvsjdcrehqnnox).
+
+## 📱 Dua aplikasi dalam satu repo
+
+| | Aplikasi Web / PWA (`/`) | Aplikasi Android Native (`/android`) |
+|---|---|---|
+| Teknologi | React + Vite + Supabase JS | Kotlin + Jetpack Compose + Material 3 |
+| Cara pakai | `npm install` → `npm run dev` | Buka folder `android/` di Android Studio |
+| Install di HP | **Install sebagai aplikasi (PWA)** dari browser Chrome Android — tanpa Play Store | Build APK dari Android Studio: **Build → Build APK(s)** |
+| Data | Supabase (fallback data bawaan identik) | Supabase via REST API (fallback `assets/products.json`) |
+| Ukuran | — | minSdk 24 (Android 7+) · target Android 15 |
+
+> Aplikasi web langsung bisa **di-install di Android** sebagai PWA (ikon muncul sendiri, jalan offline, ada tombol "Install Aplikasi"). Aplikasi native Kotlin di `android/` memberikan pengalaman APK sungguhan.
+
+## ✨ Fitur
+
+- **Beranda majalah** — masthead koran, ticker promo berjalan, sampul edisi (produk pilihan), statistik katalog.
+- **Pencarian produk** — realtime (multi-kata), riwayat pencarian, pencarian populer, filter hasil.
+- **Grup merk** — Nike, Adidas, New Balance, Converse, Vans, Puma, Asics, Reebok, **Compass 🇮🇩**, **Ventela 🇮🇩** + galeri merk yang bisa diklik untuk memfilter.
+- **Filter & urutan** — kategori (Lifestyle, Running, Skate, Klasik, Lokal Indonesia), rentang harga, urut: pilihan editor / terbaru / terlaris / rating / harga.
+- **Kartu produk** — foto, badge (TERLARIS / BARU / -30% / LOKAL FAVORIT), rating bintang, jumlah terjual, harga coret, chip "▶ Video".
+- **Detail produk** — galeri foto (thumbnail), spesifikasi, **pilihan ukuran EU 38–45**, tombol favorit ♥, bagikan (share/copy link).
+- **🎬 Video per produk** — di halaman detail video **ter-embed langsung** (YouTube) bila link-nya video YouTube, plus tombol "Buka di YouTube". Untuk produk lain tombol membuka pencarian video review di YouTube.
+- **Pesan via WhatsApp** — tombol hijau yang merangkai pesan pesanan otomatis (produk + ukuran + harga). Ganti nomor di `src/App.jsx` (`WA_NUMBER`) dan `android/.../MainActivity.kt`.
+- **Favorit & Terakhir Dilihat** — tersimpan lokal (localStorage / SharedPreferences).
+- **🏪 Etalase Produk** — etalase khusus (tab "Etalase" + seksi di beranda) dengan rak pajang bergaya toko. **Produk yang baru di-upload otomatis dipajang paling depan di etalase** (pita "⬆ UPLOAD BARU" + sorotan produk terbaru), tanpa pengaturan tambahan.
+- **🤖 AI Studio — Multi-Agen AI** (tab "Kelola + AI Studio"): **Agen Gambar** (generator gambar AI + analisis palet warna foto upload), **Agen Copywriter** (3 varian deskripsi), **Agen Video** (validasi/buat link video otomatis), **Agen Katalog** (kategori, badge, slug, kata kunci) — bisa dijalankan satu-satu atau sekaligus dengan tombol "🚀 Jalankan Semua Agen", lengkap dengan log aktivitas agen.
+- **✨ Generator Gambar & Upload Foto** — generate foto produk sepatu dengan AI (gratis via Pollinations, pilih gaya Studio/Street/Marketplace), atau **upload foto produk terbaru** (seret & letakkan): foto dikompres otomatis, palet warnanya dideteksi untuk mengisi colorway, lalu sekali **Simpan & Pasang di Etalase** produk langsung mejeng di etalase.
+- **Kelola Katalog (admin mini, tanpa coding)** — tab "Kelola" di aplikasi web: tambah produk dengan mengisi nama, merk, kategori, harga, **URL foto**, **link video**, deskripsi. Tersimpan ke Supabase bila terhubung, atau lokal bila belum.
+- **Sumber data live** — aplikasi otomatis beralih ke Supabase begitu `.env`/konfigurasi diisi; ubah foto/harga/video di dashboard Supabase → aplikasi langsung berubah, tanpa update aplikasi.
+
+## 🗄️ Supabase — aktifkan dalam 3 langkah
+
+Konektor Supabase yang terhubung ke sesi ini tidak memiliki akses ke project `psqoiotvsjdcrehqnnox` (hanya project lain yang sedang *paused*), jadi schema disiapkan lengkap di repo dan tinggal dijalankan **sekali** di project Anda:
+
+1. Buka [project Supabase Anda](https://supabase.com/dashboard/project/psqoiotvsjdcrehqnnox) → **SQL Editor** → New query.
+2. Tempel seluruh isi **`supabase/schema.sql`** → **Run**. Ini membuat:
+   - tabel `brands` & `products` (+ `favorites` untuk fitur akun nanti),
+   - Row Level Security (publik bisa membaca katalog aktif; insert anon untuk form tambah-produk; tulis penuh untuk user ter-login/admin),
+   - bucket Storage publik **`product-images`** untuk foto produk,
+   - fungsi `search_products(q)`, index trigram untuk pencarian cepat,
+   - **seed 10 merk + 14 produk** (identik dengan data bawaan aplikasi, termasuk link video-nya).
+3. **Project Settings → API**: salin *Project URL* dan *anon key* ke:
+   - Web/PWA: salin `.env.example` → `.env`, isi `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`, lalu restart `npm run dev`.
+   - Android: salin `android/local.properties.example` → `android/local.properties`, isi `SUPABASE_URL` & `SUPABASE_ANON_KEY`, lalu build ulang.
+
+Setelah itu, **pill "● Supabase Live"** muncul di masthead aplikasi. Mengelola produk cukup dari **Table Editor** Supabase (atau Storage untuk foto) — atau dari tab **Kelola** di aplikasi.
+
+## ▶️ Menjalankan aplikasi web
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # hasil produksi di folder dist/
+```
+
+## 🤖 Menjalankan aplikasi Android
+
+1. Buka **Android Studio** (Ladybug atau lebih baru) → *Open* folder `android/`.
+2. Android Studio akan melakukan Gradle Sync. Catatan: berkas `gradle-wrapper.jar` tidak disertakan di repo — bila diminta, pilih **Create wrapper** / jalankan sekali:
+   ```bash
+   cd android && gradle wrapper --gradle-version 8.9   # butuh Gradle terpasang
+   ```
+3. (Opsional) Isi `android/local.properties` dengan kredensial Supabase (lihat langkah Supabase di atas) — tanpa itu aplikasi memakai data bawaan + foto dari assets, tetap jalan penuh secara offline.
+4. **Run ▶** ke emulator/perangkat, atau **Build → Build APK(s)** untuk menghasilkan APK yang bisa dibagikan/di-install langsung.
+
+Versi library: AGP 8.7.3 · Kotlin 2.0.21 · Compose BOM 2024.10.01 · Coil 2.7.0 · compileSdk/targetSdk 35.
+
+## 🗂️ Struktur repo
+
+```
+├── index.html, vite.config.js, package.json
+├── public/
+│   ├── images/            foto produk (14 sepatu + editorial)
+│   ├── icon.svg           ikon aplikasi (PWA)
+│   ├── manifest.webmanifest
+│   └── sw.js              service worker (offline/PWA)
+├── src/
+│   ├── main.jsx
+│   ├── App.jsx            aplikasi web lengkap (beranda, cari, detail+video, favorit, admin)
+│   ├── data.js            data bawaan 10 merk + 14 produk (identik dengan seed SQL)
+│   ├── supabaseClient.js  koneksi Supabase + fallback otomatis
+│   └── index.css          tema majalah editorial
+├── supabase/
+│   ├── schema.sql         ★ jalankan sekali di SQL Editor (tabel, RLS, storage, seed)
+│   └── seed.json          salinan data seed (referensi)
+└── android/               proyek aplikasi Android native Kotlin Compose
+    ├── app/src/main/assets/products.json + images/   data & foto bawaan (offline)
+    └── app/src/main/java/com/sepatukita/katalog/MainActivity.kt
+```
+
+## 👟 Katalog awal (14 produk)
+
+Nike Air Force 1 '07 · Nike Dunk Low 'Panda' · Adidas Samba OG · Adidas Gazelle Indoor · New Balance 530 · Converse Chuck 70 Hi · Vans Skate Old Skool · Puma RS-X · Asics Gel-Kayano 32 · Reebok Club C 85 Vintage · **Compass Gazelle Low Black Gum** · **Compass Gazelle Low Cream** · **Ventela Public Low** · Puma RS-X Colour Block — masing-masing dengan foto, harga Rp, rating/terjual, ukuran EU 38–45, dan link video review YouTube.
+
+## 🔧 Kustomisasi cepat
+
+- Nomor WhatsApp toko: `WA_NUMBER` di `src/App.jsx` & `MainActivity.kt`.
+- Warna tema: variabel CSS di `src/index.css` (`--accent`, `--paper`, `--ink`) dan warna `Paper/Ink/Accent` di `MainActivity.kt`.
+- Tambah produk tanpa coding: tab **Kelola** di aplikasi web, atau Table Editor Supabase (kolom `video_url` = link video apa pun; bila berupa `watch?v=…` akan otomatis ter-embed di detail produk).
+
+---
+*SEPATUKITA — dibangun otomatis untuk katalog-sepatu · Mojokerto, Jawa Timur 🇮🇩*
