@@ -1,10 +1,17 @@
 package com.sepatukita.katalog
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -18,6 +25,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 
 /**
  * SEPATUKITA — shell Android (WebView) untuk situs katalog yang sama persis:
@@ -37,12 +46,22 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var errorBox: LinearLayout
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var voiceRecognizer: SpeechRecognizer? = null
+    private var voiceStartPending = false
 
     private val fileLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
             fileCallback?.onReceiveValue(uris)
             fileCallback = null
+        }
+
+    private val audioPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (voiceStartPending) {
+                voiceStartPending = false
+                if (granted) startVoiceRecognizer() else evalVoiceError("not-allowed")
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,16 +120,44 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             javaScriptCanOpenWindowsAutomatically = true
             allowFileAccess = false
-            allowContentAccess = false
+            allowContentAccess = true
         }
+
+        webView.addJavascriptInterface(VoiceBridge(), "SEPATUKITA_VOICE")
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                destroyVoiceRecognizer()
                 progress.visibility = View.VISIBLE
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                if (request?.isForMainFrame != true) return false
+                val scheme = uri.scheme?.lowercase() ?: return false
+                val host = uri.host?.lowercase()
+                return when {
+                    scheme == "tel" || scheme == "mailto" || scheme == "sms" || scheme == "whatsapp" -> {
+                        openExternal(uri); true
+                    }
+                    scheme == "intent" -> {
+                        try {
+                            startActivity(Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME))
+                        } catch (e: Exception) {
+                            openExternal(uri)
+                        }
+                        true
+                    }
+                    (scheme == "http" || scheme == "https") && host != SITE_HOST -> {
+                        openExternal(uri); true
+                    }
+                    else -> false
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 progress.visibility = View.GONE
+                injectVoicePolyfill(view, url)
                 injectBuiltInGeminiKey(view, url)
             }
 
@@ -156,6 +203,141 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl(SITE_URL)
     }
 
+    private fun openExternal(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (e: Exception) {
+            // Tidak ada aplikasi tujuan — abaikan saja.
+        }
+    }
+
+    /** Jembatan suara: WebView Android tidak menyediakan Web Speech API,
+     *  jadi pencarian suara web ditenagai SpeechRecognizer sistem. */
+    inner class VoiceBridge {
+        @JavascriptInterface
+        fun startRecognition() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startVoiceRecognizer()
+                } else {
+                    voiceStartPending = true
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopRecognition() {
+            runOnUiThread { destroyVoiceRecognizer() }
+        }
+    }
+
+    private fun startVoiceRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            evalVoiceError("audio-capture")
+            return
+        }
+        destroyVoiceRecognizer()
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        voiceRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) {
+                val name = when (error) {
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "not-allowed"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH -> "no-speech"
+                    SpeechRecognizer.ERROR_AUDIO -> "audio-capture"
+                    else -> "network"
+                }
+                evalVoiceError(name)
+                destroyVoiceRecognizer()
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                evalVoiceResult(text, false)
+                destroyVoiceRecognizer()
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (text.isNotBlank()) evalVoiceResult(text, true)
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+        }
+        try {
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            evalVoiceError("audio-capture")
+            destroyVoiceRecognizer()
+        }
+    }
+
+    private fun destroyVoiceRecognizer() {
+        try { voiceRecognizer?.cancel() } catch (e: Exception) {}
+        try { voiceRecognizer?.destroy() } catch (e: Exception) {}
+        voiceRecognizer = null
+    }
+
+    private fun evalVoiceResult(text: String, partial: Boolean) {
+        if (!::webView.isInitialized) return
+        val js = "window.__skVoiceResult && window.__skVoiceResult(" + JSONObject.quote(text) + "," + partial + ")"
+        runOnUiThread { webView.evaluateJavascript(js, null) }
+    }
+
+    private fun evalVoiceError(error: String) {
+        if (!::webView.isInitialized) return
+        val js = "window.__skVoiceError && window.__skVoiceError(" + JSONObject.quote(error) + ")"
+        runOnUiThread { webView.evaluateJavascript(js, null) }
+    }
+
+    /** Pasang SpeechRecognition palsu di atas jembatan native (hanya bila
+     *  WebView tidak menyediakannya) agar tombol 🎤 di web tetap berfungsi. */
+    private fun injectVoicePolyfill(view: WebView?, url: String?) {
+        if (view == null || url == null || !url.contains(SITE_HOST)) return
+        val js = """
+(function(){
+  if(window.webkitSpeechRecognition||window.SpeechRecognition) return;
+  function NativeSpeechRecognition(){
+    this.lang='id-ID'; this.interimResults=false; this.continuous=false; this.maxAlternatives=1;
+  }
+  NativeSpeechRecognition.prototype.start=function(){
+    window.__skRec=this;
+    if(window.SEPATUKITA_VOICE) window.SEPATUKITA_VOICE.startRecognition();
+  };
+  NativeSpeechRecognition.prototype.stop=function(){
+    var r=window.__skRec; window.__skRec=null;
+    if(window.SEPATUKITA_VOICE) window.SEPATUKITA_VOICE.stopRecognition();
+    if(r&&r.onend) r.onend();
+  };
+  NativeSpeechRecognition.prototype.abort=function(){ this.stop(); };
+  window.__skVoiceResult=function(text,partial){
+    var rec=window.__skRec; if(!rec||!rec.onresult) return;
+    var item=[{transcript:String(text||'')}]; item.isFinal=!partial;
+    rec.onresult({resultIndex:0,results:[item]});
+    if(!partial){ window.__skRec=null; if(rec.onend) rec.onend(); }
+  };
+  window.__skVoiceError=function(err){
+    var rec=window.__skRec; window.__skRec=null;
+    if(rec&&rec.onerror) rec.onerror({error:String(err||'network')});
+    if(rec&&rec.onend) rec.onend();
+  };
+  window.webkitSpeechRecognition=NativeSpeechRecognition;
+  window.SpeechRecognition=NativeSpeechRecognition;
+})();
+"""
+        view.evaluateJavascript(js, null)
+    }
+
     /**
      * Suntikkan kunci Gemini bawaan build (bila ada) ke penyimpanan lokal web,
      * sekali saja, agar pengguna APK tidak perlu memasukkan kunci manual.
@@ -177,7 +359,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::webView.isInitialized) webView.destroy()
+        destroyVoiceRecognizer()
+        if (::webView.isInitialized) {
+            webView.removeJavascriptInterface("SEPATUKITA_VOICE")
+            webView.destroy()
+        }
         super.onDestroy()
     }
 

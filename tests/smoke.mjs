@@ -49,6 +49,10 @@ ok(kt.includes("WebView"), "APK: WebView menampilkan situs yang sama");
 ok(kt.includes("n30ak.github.io/katalog-sepatu"), "APK: memuat situs SEPATUKITA live");
 ok(kt.includes("onShowFileChooser"), "APK: upload foto/video dari WebView berfungsi");
 ok(kt.includes("useWideViewPort"), "APK: tampilan adaptif mengikuti lebar layar");
+ok(kt.includes("allowContentAccess = true"), "APK: pemilih berkas galeri untuk upload diizinkan");
+ok(kt.includes("shouldOverrideUrlLoading"), "APK: tautan WA/video/telepon dibuka di aplikasi tujuan");
+ok(kt.includes("SpeechRecognizer"), "APK: pencarian suara native lewat jembatan WebView");
+ok(fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8").includes("RECORD_AUDIO"), "APK: izin mikrofon pencarian suara");
 ok(!kt.includes("TODO(") && !kt.includes("belum selesai"), "Android: tidak ada TODO tertinggal");
 ok(fs.existsSync(".github/workflows/build-apk.yml"), "GitHub Actions build APK ada");
 
