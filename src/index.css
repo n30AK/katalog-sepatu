@@ -459,3 +459,15 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .compare-source small { margin-left: auto; color: var(--accent); font-weight: 900; }
 .compare-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ═══════════ STYLE, CAPTION & ETALASE BERKELOMPOK ═══════════ */
+.style-avatar { font-size: 24px; background: var(--paper-2); }
+.card-style-line { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
+.caption-card { margin-top: 18px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 var(--ink); }
+.caption-card h4 { margin: 0 0 8px; font-size: 17px; }
+.caption-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; background: var(--paper); border: 2px dashed var(--ink); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; }
+.caption-variant { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin-top: 10px; background: #fff; }
+.caption-variant pre { white-space: pre-wrap; font-family: inherit; font-size: 12.5px; line-height: 1.55; background: var(--paper); border-radius: 10px; padding: 10px 12px; margin: 8px 0; word-break: break-word; }
+.shelf-group { margin-bottom: 30px; }
+.shelf-group-title { font-size: clamp(21px, 3vw, 27px); margin: 6px 0 14px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.shelf-group-title small { font-family: "Inter", sans-serif; font-size: 12.5px; font-weight: 700; color: var(--accent); }

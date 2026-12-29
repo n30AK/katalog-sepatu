@@ -2,6 +2,8 @@
 import { PRODUCTS, BRANDS, youtubeId, discountPct } from "../src/data.js";
 import { matchBrandFromText, suggestBrandsFromColors } from "../src/brandAgent.js";
 import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks, MARKETPLACES } from "../src/priceAgent.js";
+import { STYLES, classifyStyle, groupByStyle, styleOf, styleLabel } from "../src/styleAgent.js";
+import { captionHashtags, generateCaptions } from "../src/captionAgent.js";
 import fs from "fs";
 
 let pass = 0, fail = 0;
@@ -92,6 +94,36 @@ console.log("== Agen Pembanding Harga ==");
 ok(app.includes("Bandingkan Harga di Marketplace"), "seksi pembanding di detail produk ada");
 ok(app.includes("Agen Pembanding Harga"), "kartu agen pembanding ada di AI Studio");
 ok(app.includes("Cicilan 0%"), "info cicilan ada di detail");
+
+
+console.log("== Agen Pengenal Style & Caption ==");
+ok(app.includes("Agen Pengenal Style") && app.includes("classifyStyle("), "App.jsx memakai Agen Pengenal Style");
+ok(app.includes("Agen Caption") && app.includes("generateCaptions("), "App.jsx memakai Agen Caption");
+ok(app.includes("autoFillFromImage") && app.includes("handleImageFile"), "App.jsx auto-fill form setelah upload foto");
+ok(app.includes("groupByStyle") && app.includes("shelf-group"), "etalase dikelompokkan per style");
+ok(!app.includes("Mojokerto, Jawa Timur") && app.includes("Katalog sepatu digital untuk semua gaya"), "hero diperbarui & footer tanpa Mojokerto");
+ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema");
+{
+  ok(classifyStyle({ name: "Sepatu Lari Pagi", category: "Running" })[0].slug === "running", "style: kata lari -> running");
+  ok(classifyStyle({ name: "Hoodie Streetwear Promo" })[0].slug === "streetwear", "style: kata streetwear -> streetwear");
+  ok(classifyStyle({ name: "Sepatu Skate Anak", category: "Skate" })[0].slug === "skate", "style: kata skate -> skate");
+  ok(classifyStyle({ name: "Sneakers Chunky Platform" })[0].slug === "chunky", "style: kata chunky -> chunky");
+  ok(classifyStyle({ name: "Sneakers Kasual Harian", category: "Lifestyle" })[0].slug === "lifestyle", "style: kategori Lifestyle -> lifestyle");
+  ok(classifyStyle({ name: "Sepatu Kanvas", category: "Lokal Indonesia" })[0].slug === "lokal", "style: kategori Lokal Indonesia -> lokal");
+  ok(classifyStyle({ name: "Sepatu Kulit Kemeja", category: "Klasik" })[0].slug === "klasik", "style: kategori Klasik -> klasik");
+  ok(classifyStyle({ name: "Sepatu Kulit Kerja", category: "Smart" })[0].slug === "smart", "style: kategori Smart -> smart");
+  ok(styleOf({ style: "skate", name: "Produk X" }) === "skate", "style: styleOf memakai nilai tersimpan");
+  ok(styleOf({ name: "Sepatu Lari", category: "Running" }) === "running", "style: styleOf mengklasifikasi ulang bila kosong");
+  ok(styleLabel("skate").label === "Skate / Board", "style: styleLabel mengembalikan label");
+  const groups = groupByStyle([{ name: "Sepatu Lari", category: "Running" }, { name: "Sneakers Kasual", category: "Lifestyle" }, { name: "Sepatu Lari 2", category: "Running" }]);
+  ok(groups.some((g) => g.style.slug === "running" && g.items.length === 2), "style: groupByStyle mengelompokkan");
+  ok(STYLES.length === 8, "STYLES berisi 8 style");
+  const v = generateCaptions({ name: "Nike Air Force 1 '07", brand: "Nike", price: 1899000, video_url: "https://youtu.be/dQw4w9WgXcQ" });
+  ok(v.instagram.length > 40 && v.whatsapp.length > 40 && v.marketplace.length > 10 && v.description.length > 40, "caption: semua varian terisi");
+  ok(v.instagram.includes("1.899.000"), "caption: harga terformat Rupiah");
+  ok(captionHashtags({ name: "Nike Dunk", brand: "Nike" }).length >= 3, "caption: minimal 3 hashtag");
+  ok(/youtu/.test(v.whatsapp) || /youtu/.test(v.instagram), "caption: video tertera");
+}
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

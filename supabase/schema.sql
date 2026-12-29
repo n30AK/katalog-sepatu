@@ -36,6 +36,7 @@ create table if not exists public.products (
   description text,
   material text,
   colorway text,
+  style text,
   video_url text,
   video_title text,
   sizes int[] not null default '{38,39,40,41,42,43,44,45}',
@@ -47,6 +48,7 @@ create index if not exists products_brand_idx on public.products(brand_id);
 create index if not exists products_category_idx on public.products(category);
 create index if not exists products_name_trgm_idx on public.products using gin (name gin_trgm_ops);
 create index if not exists products_active_idx on public.products(is_active, created_at desc);
+alter table public.products add column if not exists style text;
 create index if not exists brands_slug_idx on public.brands(slug);
 
 -- updated_at otomatis

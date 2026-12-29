@@ -7,6 +7,8 @@ import { downloadInvoicePdf } from "./invoicePdf.js";
 import { downloadSalesReport } from "./reportExcel.js";
 import { recognizeBrand } from "./brandAgent.js";
 import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks } from "./priceAgent.js";
+import { STYLES, classifyStyle, groupByStyle, styleLabel, styleOf as computeStyleOf } from "./styleAgent.js";
+import { generateCaptions } from "./captionAgent.js";
 import QRCode from "qrcode";
 import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
@@ -46,7 +48,7 @@ const LEGAL = {
   syarat: { title: "Syarat & Ketentuan", body: [
     ["Harga & stok", "Harga dalam Rupiah dapat berubah sewaktu-waktu. Ketersediaan stok & ukuran dikonfirmasi melalui WhatsApp setelah pesanan masuk. Foto merupakan representasi produk; warna asli dapat sedikit berbeda karena pencahayaan."],
     ["Pembayaran", "Pembayaran dilakukan melalui metode yang disepakati saat konfirmasi (transfer bank / QRIS / COD sesuai ketersediaan). Pesanan diproses setelah pembayaran terkonfirmasi, kecuali COD."],
-    ["Pengiriman", "Pesanan dikirim dari Mojokerto, Jawa Timur ke seluruh Indonesia. Estimasi & biaya ongkir dikonfirmasi saat chat konfirmasi (gratis ongkir untuk pembelian ≥ Rp500.000 di dalam aplikasi)."],
+    ["Pengiriman", "Pesanan dikirim dari gudang kami ke seluruh Indonesia. Estimasi & biaya ongkir dikonfirmasi saat chat konfirmasi (gratis ongkir untuk pembelian ≥ Rp500.000 di dalam aplikasi)."],
   ]},
   retur: { title: "Pengembalian & Garansi", body: [
     ["Penukaran ukuran", "Ukuran yang tidak pas dapat ditukar maksimal 14 hari sejak barang diterima, selama sepatu belum dipakai jalan di luar ruangan, tag masih terpasang, dan kemasan lengkap. Ongkir penukaran ditanggung pembeli kecuali kesalahan toko."],
@@ -113,6 +115,7 @@ export default function App() {
   const [history, setHistory] = useState(() => ls.get("sk-history", []));
   const [brandFilter, setBrandFilter] = useState("Semua");
   const [catFilter, setCatFilter] = useState("Semua");
+  const [styleFilter, setStyleFilter] = useState("Semua");
   const [priceIdx, setPriceIdx] = useState(0);
   const [sort, setSort] = useState("featured");
   const [favorites, setFavorites] = useState(() => ls.get("sk-favorites", []));
@@ -126,7 +129,7 @@ export default function App() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [dark, setDark] = useState(() => ls.get("sk-dark", false));
   useEffect(() => ls.set("sk-dark", dark), [dark]);
-  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA — Mojokerto, Jawa Timur", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
+  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
   useEffect(() => ls.set("sk-config", config), [config]);
   const waNumber = (() => {
     const d = String(config.wa || WA_NUMBER).replace(/\D/g, "");
@@ -274,12 +277,15 @@ export default function App() {
   // ── filter + cari + urutkan ───────────────────────────────────────────────
   const brandNameOf = (p) => p.brand || brandLabel(p.brand_slug);
   const brandLabel = (slug) => brands.find((b) => b.slug === slug)?.name ?? slug ?? "Lainnya";
+  const styleOfProduct = (p) => computeStyleOf(p);
+  const styleShort = (p) => { const st = styleLabel(styleOfProduct(p)); return `${st.emoji} ${st.label.split("/")[0].trim()}`; };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = products.filter((p) => {
       if (brandFilter !== "Semua" && brandNameOf(p) !== brandFilter) return false;
       if (catFilter !== "Semua" && p.category !== catFilter) return false;
+      if (styleFilter !== "Semua" && styleOfProduct(p) !== styleFilter) return false;
       if (!PRICE_FILTERS[priceIdx].test(p)) return false;
       if (q) {
         const hay = `${p.name} ${brandNameOf(p)} ${p.category} ${p.colorway || ""} ${p.description || ""}`.toLowerCase();
@@ -325,7 +331,7 @@ export default function App() {
     return Number(b.is_new) - Number(a.is_new) || Number(b.is_featured) - Number(a.is_featured) || (b.sold || 0) - (a.sold || 0);
   });
   const etalaseSpot = etalaseProducts[0];
-  const etalaseVisible = etalaseProducts.filter((p) => brandFilter === "Semua" || brandNameOf(p) === brandFilter);
+  const etalaseVisible = etalaseProducts.filter((p) => (brandFilter === "Semua" || brandNameOf(p) === brandFilter) && (styleFilter === "Semua" || styleOfProduct(p) === styleFilter));
   const uploadCount = products.filter(isUpload).length;
   const recentProducts = recent.map((id) => products.find((p) => p.id === id)).filter(Boolean);
   const brandCounts = useMemo(() => {
@@ -335,7 +341,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, brands]);
 
-  const resetFilters = () => { setBrandFilter("Semua"); setCatFilter("Semua"); setPriceIdx(0); setQuery(""); };
+  const resetFilters = () => { setBrandFilter("Semua"); setCatFilter("Semua"); setStyleFilter("Semua"); setPriceIdx(0); setQuery(""); };
 
   const shareProduct = async (p) => {
     const text = `${p.name} — ${formatIDR(p.price)} di SEPATUKITA`;
@@ -365,7 +371,7 @@ export default function App() {
         {p.video_url && <span className="video-chip">▶ Video</span>}
       </div>
       <div className="card-body">
-        <div className="card-brand">{brandNameOf(p)} · {p.category}</div>
+        <div className="card-brand">{brandNameOf(p)} · {p.category} · {styleShort(p)}</div>
         <h3>{p.name}</h3>
         <div className="card-meta"><Stars rating={p.rating} /> <span>{Number(p.rating || 0).toFixed(1)} · Terjual {Number(p.sold || 0).toLocaleString("id-ID")}</span></div>
         <div className="price-row">
@@ -449,6 +455,11 @@ export default function App() {
               {POPULAR_SEARCHES.map((h) => <button key={h} className="chip hot" onClick={() => { setQuery(h); submitSearch(h); }}>🔥 {h}</button>)}
             </div>
             <BrandRailStable />
+            <div className="chips-row wrap">
+              <span className="chip-label">Style:</span>
+              <button type="button" className={`chip ${styleFilter === "Semua" ? "on" : ""}`} onClick={() => setStyleFilter("Semua")}>Semua Style</button>
+              {STYLES.map((st) => { const n = products.filter((p) => styleOfProduct(p) === st.slug).length; return n ? <button key={st.slug} type="button" className={`chip ${styleFilter === st.slug ? "on" : ""}`} onClick={() => setStyleFilter(st.slug)}>{st.emoji} {st.label.split("/")[0].trim()} ({n})</button> : null; })}
+            </div>
             {filtered.length === 0 ? (
               <div className="empty">
                 <div className="empty-emoji">👟</div>
@@ -482,9 +493,30 @@ export default function App() {
               </div>
             )}
             <BrandRailStable />
+            <div className="chips-row wrap">
+              <span className="chip-label">Style:</span>
+              <button type="button" className={`chip ${styleFilter === "Semua" ? "on" : ""}`} onClick={() => setStyleFilter("Semua")}>Semua Style</button>
+              {STYLES.map((st) => { const n = etalaseProducts.filter((p) => styleOfProduct(p) === st.slug).length; return n ? <button key={st.slug} type="button" className={`chip ${styleFilter === st.slug ? "on" : ""}`} onClick={() => setStyleFilter(st.slug)}>{st.emoji} {st.label.split("/")[0].trim()} ({n})</button> : null; })}
+            </div>
             {etalaseVisible.length === 0 ? (
               <div className="empty"><div className="empty-emoji">🏪</div><h3>Etalase kosong untuk filter ini</h3><p>Coba merk lain, atau upload produk baru dari AI Studio.</p><button className="btn-primary" onClick={() => setTab("kelola")}>📸 Upload Produk Baru</button></div>
             ) : (
+              styleFilter === "Semua" ? (
+                groupByStyle(etalaseVisible).map((g) => (
+                  <div key={g.style.slug} className="shelf-group">
+                    <h3 className="shelf-group-title">{g.style.emoji} {g.style.label} <small>{g.items.length} produk · {g.style.desc}</small></h3>
+                    <div className="shelf-grid">
+                      {g.items.map((p) => (
+                        <div key={p.id} className="shelf-item">
+                          {isUpload(p) && <span className="upload-ribbon">⬆ UPLOAD BARU</span>}
+                          <ProductCard p={p} />
+                          <div className="shelf-plank" aria-hidden><i /><i /></div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              ) : (
               <div className="shelf-grid">
                 {etalaseVisible.map((p) => (
                   <div key={p.id} className="shelf-item">
@@ -494,6 +526,7 @@ export default function App() {
                   </div>
                 ))}
               </div>
+              )
             )}
             <div className="etalase-cta">
               <h3>Punya sepatu baru? 📸</h3>
@@ -590,7 +623,7 @@ export default function App() {
               <div className="hero-text">
                 <span className="issue-tag">EDISI KHUSUS · SNEAKERS & LIFESTYLE</span>
                 <h2>Langkah Pertama<br />Menuju <em>Gaya №1</em></h2>
-                <p>Jelajahi katalog sepatu ala majalah: foto produk jernih, harga dalam Rupiah, kelompok merk lengkap — dan <strong>video review untuk setiap produk</strong>. Ketuk produk untuk melihat videonya!</p>
+                <p>Dari sneaker legendaris sampai karya anak negeri — temukan pasangan favoritemu: foto jernih, harga dalam Rupiah, dan video review di setiap produk, dikelompokkan rapi berdasarkan merk &amp; style. Ketuk produknya untuk melihat detail, panduan ukuran, dan videonya!</p>
                 <SearchStable big />
                 <div className="hero-stats">
                   <span><strong>{products.length}</strong> produk</span>
@@ -643,6 +676,11 @@ export default function App() {
                   <button key={c} className={`chip ${catFilter === c ? "on" : ""}`} onClick={() => setCatFilter(c)}>{c}</button>
                 ))}
               </div>
+              <div className="chips-row wrap">
+                <span className="chip-label">Style:</span>
+                <button type="button" className={`chip ${styleFilter === "Semua" ? "on" : ""}`} onClick={() => setStyleFilter("Semua")}>Semua Style</button>
+                {STYLES.map((st) => { const n = products.filter((p) => styleOfProduct(p) === st.slug).length; return n ? <button key={st.slug} type="button" className={`chip ${styleFilter === st.slug ? "on" : ""}`} onClick={() => setStyleFilter(st.slug)}>{st.emoji} {st.label.split("/")[0].trim()} ({n})</button> : null; })}
+              </div>
 
               <div className="catalog-head">
                 <h2 className="section-title" style={{ margin: 0 }}>Katalog Produk <small>{filtered.length} sepatu</small></h2>
@@ -682,6 +720,22 @@ export default function App() {
                 })}
               </div>
 
+              <h2 className="section-title" style={{ marginTop: 48 }}>🎨 Jelajahi Berdasarkan Style <small>AI mengelompokkan otomatis — klik untuk memfilter</small></h2>
+              <div className="brand-showcase style-showcase">
+                {STYLES.map((st) => {
+                  const count = products.filter((p) => styleOfProduct(p) === st.slug).length;
+                  if (!count) return null;
+                  return (
+                    <div key={st.slug} className="brand-card style-card" onClick={() => { setStyleFilter(st.slug); window.scrollTo({ top: 700, behavior: "smooth" }); }}>
+                      <div className="brand-avatar style-avatar">{st.emoji}</div>
+                      <strong>{st.label}</strong>
+                      <span>{count} produk</span>
+                      <small>{st.desc}</small>
+                    </div>
+                  );
+                })}
+              </div>
+
               <section className="feature-band">
                 <img src="/images/koleksi-dinding.jpg" alt="Koleksi sneakers" loading="lazy" />
                 <div>
@@ -698,9 +752,9 @@ export default function App() {
 
       <footer className="footer">
         <div className="footer-logo">SEPATU<span>KITA</span></div>
-        <p>Majalah katalog sepatu digital · {config.business}</p>
+        <p>Katalog sepatu digital untuk semua gaya &amp; semua merk — {config.business}</p>
         {(config.contactPerson || config.email || config.hours) && <p className="footer-contact">☎ {config.contactPerson}{config.contactPerson && config.email ? " · " : ""}{config.email}{config.hours ? ` · ${config.hours}` : ""}</p>}
-        <p className="footer-small">Data produk tersimpan di Supabase{source === "supabase" ? " (live)" : ""}. Foto: katalog merk & marketplace. Video: YouTube.</p>
+        <p className="footer-small">Katalog &amp; pesananmu tersimpan aman di Supabase{source === "supabase" ? " (live)" : ""}. Foto produk berasal dari dokumentasi toko dan katalog resmi merk; video ulasan bersumber dari YouTube.</p>
         <div className="footer-legal">
           <button type="button" onClick={() => setLegal("privasi")}>Kebijakan Privasi</button><span>·</span>
           <button type="button" onClick={() => setLegal("syarat")}>Syarat & Ketentuan</button><span>·</span>
@@ -759,6 +813,7 @@ export default function App() {
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
     const bench = internalPriceBenchmark(products, p);
     const compareQuery = buildCompareQuery(p, brands);
+    const captions = generateCaptions(p, styleLabel(styleOfProduct(p)));
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
     useEffect(() => {
       setPlayEmbed(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
@@ -847,6 +902,7 @@ export default function App() {
               {p.colorway && <div><span>Colorway</span><strong>{p.colorway}</strong></div>}
               <div><span>Kategori</span><strong>{p.category}</strong></div>
               <div><span>Merk</span><strong>{brandNameOf(p)}</strong></div>
+              <div><span>Style</span><strong>{styleLabel(styleOfProduct(p)).emoji} {styleLabel(styleOfProduct(p)).label}</strong></div>
             </div>
             <h4 className="size-title">Pilih Ukuran (EU) {size && <span className="size-chosen">— EU {size}</span>}</h4>
             <div className="sizes">
@@ -862,6 +918,16 @@ export default function App() {
             </div>
             <button type="button" className="btn-cart-add" onClick={() => addToCart(p, size)}>🛒 Tambah ke Keranjang</button>
                         {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+            <div className="caption-card">
+              <h4>📣 Caption Siap Bagikan</h4>
+              <p className="caption-text">{captions.whatsapp}</p>
+              <div className="ai-row">
+                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.instagram); showToast("Caption Instagram disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Caption IG</button>
+                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.whatsapp); showToast("Caption WhatsApp disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Caption WA</button>
+                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captions.marketplace); showToast("Judul marketplace disalin ✓"); } catch { showToast("Gagal menyalin"); } }}>Salin Judul Marketplace</button>
+              </div>
+              <p className="hint">{captions.hashtags.join(" ")}</p>
+            </div>
             <div className="price-compare">
               <h4>💰 Bandingkan Harga di Marketplace</h4>
               <p className="compare-sub">
@@ -925,13 +991,13 @@ export default function App() {
 
   // ── admin mini tambah produk + AI STUDIO multi-agen ───────────────────────
   function AdminPage() {
-    const init = { name: "", brand_slug: brands[0]?.slug || "", category: "Lifestyle", price: "", original_price: "", image_url: "", video_url: "", description: "", material: "", colorway: "", badge: "BARU" };
+    const init = { name: "", brand_slug: brands[0]?.slug || "", category: "Lifestyle", price: "", original_price: "", image_url: "", video_url: "", description: "", material: "", colorway: "", badge: "BARU", style: "" };
     const [form, setForm] = useState(init);
     const [busy, setBusy] = useState(false);
     const [dragOver, setDragOver] = useState(false);
     const [palette, setPalette] = useState([]);
     const [copyVariants, setCopyVariants] = useState([]);
-    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle", price: "idle" });
+    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle", price: "idle", style: "idle", caption: "idle" });
     const [agentLog, setAgentLog] = useState([]);
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
@@ -970,7 +1036,7 @@ export default function App() {
         const isVideo = file.type?.startsWith("video");
         logAgent("img", `☁️ Drive: berkas "${file.name}" tersimpan di Supabase Storage → ${res.url}`);
         if (isVideo) setForm((f) => ({ ...f, video_url: res.url }));
-        else setForm((f) => ({ ...f, image_url: res.url }));
+        else { setForm((f) => ({ ...f, image_url: res.url })); await autoFillFromImage(res.url, { fileHint: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") }); }
         loadDrive();
         showToast(isVideo ? "🎬 Video masuk Drive & dipasang ke produk" : "📸 Foto masuk Drive & dipasang ke produk");
       } else {
@@ -1032,6 +1098,28 @@ export default function App() {
       setPriceScan(result);
       logAgent("price", `💰 Agen Pembanding Harga: "${q}" — ${bench.count ? `${bench.count} katalog serupa (median ${formatIDR(bench.median)})` : "tidak ada pembanding internal"} · ${result.links.length} sumber marketplace siap diklik`);
       return result;
+    };
+    const [styleScan, setStyleScan] = useState([]);
+    const [captionScan, setCaptionScan] = useState(null);
+    const runStyleAgent = async (f = form) => {
+      runAgent("style");
+      const res = classifyStyle({ name: f.name, brand: brandOf(f), category: f.category, colorway: f.colorway, material: f.material, description: f.description }, palette);
+      setStyleScan(res);
+      if (res[0]) {
+        setForm((prev) => ({ ...prev, style: res[0].slug }));
+        logAgent("style", `🎨 Agen Pengenal Style: ${res[0].emoji} ${res[0].label} ${res[0].confidence}% — ${res[0].matched.join(", ")}`);
+      } else logAgent("style", "🎨 Agen Pengenal Style: informasi belum cukup — lengkapi nama/deskripsi produk");
+      return res;
+    };
+    const runCaptionAgent = async (f = form) => {
+      runAgent("caption");
+      const cls = classifyStyle({ name: f.name, brand: brandOf(f), category: f.category, colorway: f.colorway, material: f.material, description: f.description }, palette);
+      const st = f.style ? styleLabel(f.style) : (cls[0] ? styleLabel(cls[0].slug) : STYLES[0]);
+      const caps = generateCaptions({ ...f, brand: brandOf(f) }, st);
+      setCaptionScan(caps);
+      setForm((prev) => ({ ...prev, description: prev.description || caps.description }));
+      logAgent("caption", `📣 Agen Caption: caption IG/WA + judul marketplace dibuat (${caps.hashtags.length} hashtag, style ${st.label})`);
+      return caps;
     };
     const changeOrderStatus = async (order, status) => {
       const updated = orders.map((o) => (o === order || o.code === order.code ? { ...o, status } : o));
@@ -1127,6 +1215,68 @@ export default function App() {
         reader.readAsDataURL(file);
       });
 
+    // ── 🤖 Analisis otomatis pasca-upload: merk + style + kategori + caption ──
+    const autoFillFromImage = async (src, { fileHint = "", palIn = null } = {}) => {
+      const f0 = form;
+      try {
+        runAgent("brand"); runAgent("style"); runAgent("caption");
+        const pal = palIn || (await analyzePalette(src));
+        if (pal.length) setPalette(pal);
+        let detectedColorway = f0.colorway;
+        if (pal.length) {
+          const names = [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ");
+          detectedColorway = detectedColorway || names;
+          if (names && !f0.colorway) setForm((f) => ({ ...f, colorway: names }));
+          logAgent("img", `📸 Agen Gambar: palet ${pal.join(" ")}, warna terdeteksi: ${names}`);
+        }
+        const brandRes = await recognizeBrand({ imageUrl: src, nameHint: fileHint, palette: pal, useOcr: true });
+        setBrandScan(brandRes);
+        let slug = f0.brand_slug, detectedName = f0.name, detectedCat = f0.category;
+        if (brandRes.candidates?.length) {
+          const top = brandRes.candidates[0]; slug = top.slug;
+          logAgent("brand", `🔎 Agen Pengenal Merk (${brandRes.method}): ${top.name} ${top.confidence}% — ${(top.matched || []).join(", ") || "palet warna"}`);
+          if (top.confidence >= 60) setForm((f) => ({ ...f, brand_slug: top.slug }));
+          if (!f0.name) {
+            const modelKw = (top.matched || []).find((k) => k.toLowerCase() !== top.name.toLowerCase());
+            if (modelKw) {
+              detectedName = `${top.name} ${modelKw.replace(/\b\w/g, (c) => c.toUpperCase())}`;
+              setForm((f) => ({ ...f, name: detectedName }));
+            }
+          }
+        }
+        const hay = `${brandRes.ocrText || ""} ${fileHint} ${detectedName}`.toLowerCase();
+        if (/lari|running|kayano|marathon/.test(hay)) detectedCat = "Running";
+        else if (/skate|old skool/.test(hay)) detectedCat = "Skate";
+        else if (/chuck|converse|klasik|vintage/.test(hay)) detectedCat = "Klasik";
+        else if (/compass|ventela|lokal/.test(hay)) detectedCat = "Lokal Indonesia";
+        if (detectedCat !== f0.category) {
+          setForm((f) => ({ ...f, category: detectedCat }));
+          logAgent("meta", `🏷️ Agen Katalog: kategori disarankan "${detectedCat}" dari kata kunci terdeteksi`);
+        }
+        const brandName = brands.find((b) => b.slug === slug)?.name || slug;
+        const styleRes = classifyStyle({ name: detectedName, brand: brandName, category: detectedCat, colorway: detectedColorway }, pal);
+        setStyleScan(styleRes);
+        let styleSlug = f0.style || "";
+        if (styleRes[0]) {
+          styleSlug = styleRes[0].slug;
+          setForm((f) => ({ ...f, style: styleSlug }));
+          logAgent("style", `🎨 Agen Pengenal Style: ${styleRes[0].emoji} ${styleRes[0].label} ${styleRes[0].confidence}% — ${styleRes[0].matched.join(", ")}`);
+        }
+        const caps = generateCaptions(
+          { name: detectedName || fileHint || "Sneakers terbaru", brand: brandName, category: detectedCat, colorway: detectedColorway, material: f0.material, price: f0.price, original_price: f0.original_price, description: "", video_url: f0.video_url },
+          styleRes[0] ? styleLabel(styleRes[0].slug) : undefined
+        );
+        setCaptionScan(caps);
+        setForm((f) => ({ ...f, description: f.description || caps.description }));
+        logAgent("caption", "📣 Agen Caption: caption IG/WA + judul marketplace dibuat dari hasil analisis semua agen");
+        showToast("🤖 Analisis AI selesai — kolom form terisi otomatis, periksa lalu Simpan ke Etalase");
+        return { slug, styleSlug, caps };
+      } catch (e) {
+        console.warn("autoFillFromImage:", e);
+        return null;
+      }
+    };
+
     const handleImageFile = async (file) => {
       if (!file) return;
       if (!file.type.startsWith("image/")) { showToast("File harus berupa gambar ya 📸"); return; }
@@ -1134,15 +1284,9 @@ export default function App() {
         runAgent("img");
         const dataUrl = await compressFile(file);
         setForm((f) => ({ ...f, image_url: dataUrl }));
-        const pal = await analyzePalette(dataUrl);
-        setPalette(pal);
-        if (pal.length) {
-          const names = [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ");
-          setForm((f) => ({ ...f, colorway: f.colorway || names }));
-          logAgent("img", `📸 Agen Gambar: foto diupload & dikompres, palet ${pal.join(" ")}, warna terdeteksi: ${names}`);
-        } else logAgent("img", "📸 Agen Gambar: foto diupload dan siap dipajang di etalase");
-        showToast("Foto terpasang ✓ — klik Simpan, otomatis masuk Etalase 🏪");
-      } catch { showToast("Gagal membaca foto, coba gambar lain"); setAgentStatus((s) => ({ ...s, img: "idle" })); }
+        const fileHint = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+        await autoFillFromImage(dataUrl, { fileHint });
+      } catch { showToast("Gagal membaca foto, coba gambar lain"); setAgentStatus((s2) => ({ ...s2, img: "idle" })); }
     };
 
     // ── ✨ Generator Gambar AI (Pollinations — gratis, tanpa API key) ──
@@ -1237,7 +1381,7 @@ export default function App() {
     const runAllAgents = async () => {
       const f0 = { ...form };
       setAgentLog([]);
-      logAgent(null, "🚀 Orkestrator: menjalankan 6 agen secara berurutan…");
+      logAgent(null, "🚀 Orkestrator: menjalankan 8 agen secara berurutan…");
       // 1) Agen Gambar
       runAgent("img");
       let f1 = f0;
@@ -1263,6 +1407,10 @@ export default function App() {
       await sleep(250);
       // 1c) Agen Pembanding Harga (memakai merk hasil deteksi di atas)
       await runPriceAgent(fBrand);
+      await sleep(250);
+      // 1d) Agen Pengenal Style (memakai merk hasil deteksi)
+      const styleRes = await runStyleAgent(fBrand);
+      const fStyled = styleRes?.[0] ? { ...fBrand, style: styleRes[0].slug } : fBrand;
       await sleep(350);
       // 2) Agen Copywriter
       const vars = genCopies(f1);
@@ -1271,12 +1419,15 @@ export default function App() {
       logAgent("copy", `✍️ Agen Copywriter: ${vars.length} varian deskripsi dibuat${f1.description ? " (deskripsi Anda dipertahankan)" : ""}`);
       await sleep(450);
       // 3) Agen Video
-      const f2 = runVideoAgent(fBrand);
+      const f2 = runVideoAgent(fStyled);
       await sleep(450);
       // 4) Agen Katalog
-      runMetaAgent({ ...f2, description: f2.description || vars[0] });
+      const fMeta = runMetaAgent({ ...f2, description: f2.description || vars[0] });
       await sleep(300);
-      logAgent(null, "✅ Semua agen selesai! Periksa isian form, lalu klik “Simpan & Pasang di Etalase” — atau klik “Pakai Gambar Ini” bila gambar AI sedang dibuat.");
+      // 5) Agen Caption (dari hasil kerja semua agen di atas)
+      await runCaptionAgent({ ...fMeta, brand: brands.find((b) => b.slug === (fStyled.brand_slug || fMeta.brand_slug))?.name || fMeta.brand, style: fStyled.style || fMeta.style || "" });
+      await sleep(250);
+      logAgent(null, "✅ Semua agen selesai! Form terisi otomatis (merk, style, kategori, caption, video) — periksa, lalu klik “Simpan & Pasang di Etalase”. Caption siap disalin di panel Agen Caption.");
       showToast("🤖 Semua agen AI selesai — periksa form lalu simpan ke etalase");
     };
 
@@ -1287,6 +1438,7 @@ export default function App() {
       setBusy(true);
       const brand = brands.find((b) => b.slug === form.brand_slug);
       const tags = [...new Set([brand?.name || form.brand_slug, form.category, form.colorway, ...form.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
+      const detectedStyle = form.style || classifyStyle({ name: form.name, brand: brand?.name || form.brand_slug, category: form.category, material: form.material, colorway: form.colorway, description: form.description })[0]?.slug || "lifestyle";
       const row = {
         slug: slugify(form.name) + "-" + Date.now().toString().slice(-5),
         brand_slug: form.brand_slug, brand: brand?.name || form.brand_slug, brand_name: brand?.name || form.brand_slug,
@@ -1295,7 +1447,7 @@ export default function App() {
         video_url: form.video_url || `https://www.youtube.com/results?search_query=${encodeURIComponent((brand?.name || "") + " " + form.name + " review")}`,
         video_title: `Review ${form.name}`, description: form.description,
         material: form.material, colorway: form.colorway, tags,
-        rating: 5.0, sold: 0, badge: form.badge || "BARU", is_new: true, is_featured: false,
+        rating: 5.0, sold: 0, badge: form.badge || "BARU", style: detectedStyle, is_new: true, is_featured: false,
         sizes: [38, 39, 40, 41, 42, 43, 44, 45],
         uploaded_at: new Date().toISOString(),
       };
@@ -1305,7 +1457,7 @@ export default function App() {
           image_url: row.image_url.startsWith("data:") ? null : row.image_url, gallery: row.gallery.filter((g) => !g.startsWith("data:")),
           video_url: row.video_url, video_title: row.video_title, description: row.description,
           material: row.material, colorway: row.colorway, rating: row.rating, sold: 0,
-          badge: row.badge, is_new: true, is_featured: false, is_active: true, sizes: row.sizes,
+          badge: row.badge, style: row.style, is_new: true, is_featured: false, is_active: true, sizes: row.sizes,
           brand_id: brand?.id || null, brand_name: row.brand_name,
         };
         if (!clean.image_url) { setBusy(false); showToast("Foto hasil upload/generate belum bisa ke Supabase — gunakan URL foto, atau simpan lokal dulu"); return; }
@@ -1359,7 +1511,7 @@ export default function App() {
           <div className="ai-head">
             <div>
               <h3>🤖 AI Studio — Multi-Agen Pembuat Produk</h3>
-              <p>Empat agen bekerja berurutan seperti tim produksi: <strong>Agen Gambar</strong> membuat/menganalisis foto, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Video</strong> menyiapkan link video, <strong>Agen Katalog</strong> merapikan kategori, badge & kata kunci, dan <strong>Agen Pengenal Merk</strong> mengenali merk sepatu dari foto (OCR logo/teks), kata kunci, dan palet warna. Upload foto produk terbaru → agen menganalisisnya → sekali simpan, produk <strong>otomatis dipajang di Etalase</strong>.</p>
+              <p>Delapan agen bekerja berurutan seperti tim produksi: <strong>Agen Gambar</strong> membuat/menganalisis foto, <strong>Agen Pengenal Merk</strong> mengenali merk dari foto (OCR logo/teks) & kata kunci, <strong>Agen Pengenal Style</strong> mengelompokkan produk sesuai gayanya (Lifestyle, Streetwear, Running, Skate, Klasik, Smart, Chunky, Lokal), <strong>Agen Pembanding Harga</strong> mencari harga pasar di marketplace, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Caption</strong> membuat caption promosi siap bagikan, <strong>Agen Video</strong> menyiapkan link video, dan <strong>Agen Katalog</strong> merapikan kategori, badge & kata kunci. Upload foto produk terbaru → para agen menganalisis & mengenali produknya → kolom <strong>Tambah Produk Baru</strong> terisi otomatis sesuai informasi produk → sekali simpan, produk langsung dipajang di <strong>Etalase</strong>.</p>
             </div>
             <button type="button" className="btn-ai-run" onClick={runAllAgents}>🚀 Jalankan Semua Agen</button>
           </div>
@@ -1399,6 +1551,18 @@ export default function App() {
               {statusPill(agentStatus.price)}
               <small>Cari harga produk yang sama di Tokopedia, Shopee, TikTok Shop, dll + bandingkan katalog sendiri</small>
               <button type="button" onClick={() => runPriceAgent()}>💰 Cari Harga Pembanding</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">🎨</span><strong>Agen Pengenal Style</strong>
+              {statusPill(agentStatus.style)}
+              <small>Kenali gaya produk & kelompokkan: Lifestyle, Streetwear, Running, Skate, Klasik, Smart, Chunky, Lokal</small>
+              <button type="button" onClick={() => runStyleAgent()}>🎨 Kenali Style Produk</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">📣</span><strong>Agen Caption</strong>
+              {statusPill(agentStatus.caption)}
+              <small>Caption IG/WA + judul marketplace dari hasil semua agen — siap salin & bagikan</small>
+              <button type="button" onClick={() => runCaptionAgent()}>📣 Buatkan Caption</button>
             </div>
           </div>
 
@@ -1450,6 +1614,26 @@ export default function App() {
                   </div>
                 </div>
               )}
+              {styleScan && styleScan.length > 0 && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">🎨 Hasil Pengenal Style — ketuk untuk memakai:</span>
+                  {styleScan.slice(0, 4).map((st) => (
+                    <button key={st.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, style: st.slug })); showToast(`Style diisi: ${st.label} ✓`); logAgent("style", `✅ Style dipilih manual: ${st.label} (${st.confidence}%)`); }}>
+                      <span className="conf-bar"><i style={{ width: st.confidence + "%" }} /></span>
+                      <strong>{st.emoji} {st.label}</strong><small>{st.confidence}% · {(st.matched || []).join(", ")}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {captionScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">📣 Caption dari Agen Caption — klik untuk menyalin:</span>
+                  <div className="caption-variant"><strong>Instagram:</strong><pre>{captionScan.instagram}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.instagram); showToast("Caption IG disalin ✓"); } catch {} }}>Salin Caption IG</button></div>
+                  <div className="caption-variant"><strong>WhatsApp / Katalog:</strong><pre>{captionScan.whatsapp}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.whatsapp); showToast("Caption WA disalin ✓"); } catch {} }}>Salin Caption WA</button></div>
+                  <div className="caption-variant"><strong>Judul Marketplace:</strong><pre>{captionScan.marketplace}</pre><button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(captionScan.marketplace); showToast("Judul marketplace disalin ✓"); } catch {} }}>Salin Judul</button></div>
+                  <div className="ai-row"><button type="button" className="chip small-chip" onClick={() => { setForm((p2) => ({ ...p2, description: captionScan.description })); showToast("Deskripsi produk diisi dari caption ✓"); }}>Pakai sebagai Deskripsi Produk</button></div>
+                </div>
+              )}
               {priceScan && (
                 <div className="brand-scan-result">
                   <span className="chip-label">💰 Hasil Agen Pembanding Harga — kata kunci: “{priceScan.query}”</span>
@@ -1499,7 +1683,7 @@ export default function App() {
           <form className="admin-form" onSubmit={(e) => { e.preventDefault(); setConfig({ ...cfgForm, shippingFlat: Number(cfgForm.shippingFlat) || 0, freeThreshold: Number(cfgForm.freeThreshold) || 500000 }); showToast("✓ Pengaturan toko disimpan"); }}>
             <h3>⚙️ Pengaturan Toko</h3>
             <label>Nomor WhatsApp toko<input value={cfgForm.wa} onChange={(e) => setCfgForm((f) => ({ ...f, wa: e.target.value }))} placeholder="081234567890 (otomatis jadi 62…)" inputMode="tel" /></label>
-            <label>Nama & alamat usaha<input value={cfgForm.business} onChange={(e) => setCfgForm((f) => ({ ...f, business: e.target.value }))} placeholder="SEPATUKITA — Mojokerto, Jawa Timur" /></label>
+            <label>Nama & alamat usaha<input value={cfgForm.business} onChange={(e) => setCfgForm((f) => ({ ...f, business: e.target.value }))} placeholder="SEPATUKITA Indonesia" /></label>
             <label>Contact Person (nama)<input value={cfgForm.contactPerson} onChange={(e) => setCfgForm((f) => ({ ...f, contactPerson: e.target.value }))} placeholder="cth. Admin Toko — Budi" /></label>
             <div className="form-2col">
               <label>Email<input type="email" value={cfgForm.email} onChange={(e) => setCfgForm((f) => ({ ...f, email: e.target.value }))} placeholder="toko@email.com" /></label>
@@ -1550,6 +1734,10 @@ export default function App() {
               <label>Colorway / Warna<input value={form.colorway} onChange={set("colorway")} placeholder="cth. Hitam / Gum" /></label>
             </div>
             <label>Badge etalase<input value={form.badge} onChange={set("badge")} placeholder="BARU / -20% / LOKAL FAVORIT 🇮🇩" /></label>
+            <label>Style (gaya produk)<select value={form.style} onChange={set("style")}>
+              <option value="">Otomatis — deteksi Agen Style</option>
+              {STYLES.map((st) => <option key={st.slug} value={st.slug}>{st.emoji} {st.label}</option>)}
+            </select></label>
             <label>URL Foto Produk *<input value={form.image_url} onChange={set("image_url")} placeholder="https://… — atau upload / generate di AI Studio di atas" required /></label>
             <label>Link Video (YouTube)<input value={form.video_url} onChange={set("video_url")} placeholder="https://www.youtube.com/watch?v=… — atau klik agen video" /></label>
             <label>Deskripsi<textarea value={form.description} onChange={set("description")} rows="3" placeholder="Ceritakan keunggulan sepatu ini… (atau minta Agen Copywriter)" /></label>
