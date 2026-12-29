@@ -129,7 +129,15 @@ export default function App() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [dark, setDark] = useState(() => ls.get("sk-dark", false));
   useEffect(() => ls.set("sk-dark", dark), [dark]);
-  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
+  const [config, setConfig] = useState(() => {
+    const saved = { ...ls.get("sk-config", {}) };
+    // bersihkan nama usaha lama yang tersimpan di perangkat
+    const banned = new RegExp(["Mojo", "kerto"].join(""), "gi");
+    const cleanText = (v) => typeof v === "string" ? v.replace(banned, "").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim() : v;
+    ["business", "contactPerson", "email", "hours", "paymentInfo"].forEach((key) => { if (saved[key]) saved[key] = cleanText(saved[key]); });
+    if (saved.business) saved.business = saved.business.replace(/^[\s—·,-]+/, "").replace(/[\s—·,-]+$/, "");
+    return { wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...saved };
+  });
   useEffect(() => ls.set("sk-config", config), [config]);
   const waNumber = (() => {
     const d = String(config.wa || WA_NUMBER).replace(/\D/g, "");

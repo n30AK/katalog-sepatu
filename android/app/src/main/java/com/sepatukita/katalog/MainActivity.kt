@@ -680,7 +680,7 @@ private fun SepatuApp() {
                             }
                         }
                         Spacer(Modifier.height(26.dp))
-                        Text("SEPATUKITA · Mojokerto, Jawa Timur 🇮🇩", fontWeight = FontWeight.Bold, color = InkSoft, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("SEPATUKITA Indonesia 🇮🇩", fontWeight = FontWeight.Bold, color = InkSoft, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(10.dp))
                     }
                 }

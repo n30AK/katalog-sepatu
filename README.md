@@ -112,4 +112,4 @@ Nike Air Force 1 '07 · Nike Dunk Low 'Panda' · Adidas Samba OG · Adidas Gazel
 - Tambah produk tanpa coding: tab **Kelola** di aplikasi web, atau Table Editor Supabase (kolom `video_url` = link video apa pun; bila berupa `watch?v=…` akan otomatis ter-embed di detail produk).
 
 ---
-*SEPATUKITA — dibangun otomatis untuk katalog-sepatu · Mojokerto, Jawa Timur 🇮🇩*
+*SEPATUKITA Indonesia — katalog sepatu digital untuk semua gaya & semua merk 🇮🇩*

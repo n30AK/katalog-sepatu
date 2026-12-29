@@ -60,6 +60,7 @@ ok(client.includes("listDriveFiles"), "daftar berkas Drive ada");
 ok(client.includes("deleteDriveFile"), "hapus berkas Drive ada");
 ok(sql.includes("product_images_anon_write"), "policy storage anon-write ada");
 const app = fs.readFileSync("src/App.jsx", "utf8");
+const readAll = ["src/App.jsx","src/index.css","src/brandAgent.js","src/styleAgent.js","src/captionAgent.js","src/priceAgent.js","src/data.js","src/supabaseClient.js","src/invoicePdf.js","src/reportExcel.js","README.md","docs/KOMERSIAL.md","supabase/schema.sql","android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt"].map((f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } }).join("\n");
 ok(app.includes("InvoicePaper"), "komponen invoice (thermal/A4) ada");
 ok(app.includes("Unduh Laporan Excel"), "tombol laporan Excel ada");
 ok(app.includes("Drive Aplikasi"), "panel Drive Aplikasi ada");
@@ -101,7 +102,9 @@ ok(app.includes("Agen Pengenal Style") && app.includes("classifyStyle("), "App.j
 ok(app.includes("Agen Caption") && app.includes("generateCaptions("), "App.jsx memakai Agen Caption");
 ok(app.includes("autoFillFromImage") && app.includes("handleImageFile"), "App.jsx auto-fill form setelah upload foto");
 ok(app.includes("groupByStyle") && app.includes("shelf-group"), "etalase dikelompokkan per style");
-ok(!app.includes("Mojokerto, Jawa Timur") && app.includes("Katalog sepatu digital untuk semua gaya"), "hero diperbarui & footer tanpa Mojokerto");
+const bannedCity = ["Mojo", "kerto, Jawa", " Timur"].join("");
+ok(!app.includes(bannedCity) && app.includes("Katalog sepatu digital untuk semua gaya"), "hero diperbarui & footer bersih");
+ok(!readAll.includes(bannedCity), "seluruh repo bersih dari nama kota terlarang");
 ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema");
 {
   ok(classifyStyle({ name: "Sepatu Lari Pagi", category: "Running" })[0].slug === "running", "style: kata lari -> running");
