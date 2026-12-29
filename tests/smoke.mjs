@@ -153,5 +153,12 @@ console.log("== Path relatif GitHub Pages ==");
   ok(PRODUCTS.every((p) => !p.image_url.startsWith("/")), "foto produk tidak berpath absolut");
 }
 
+
+console.log("== Generator sadar foto upload ==");
+ok(app.includes("enhanceUploadedImage"), "generator memoles foto upload via canvas");
+ok(app.includes("Poles Foto Upload"), "label Poles Foto Upload ada");
+ok(app.includes("memoles foto upload Anda"), "log aktivitas memoles foto upload ada");
+ok(!app.includes("deteksi palet warna</small>"), "istilah palet hilang dari kartu agen");
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

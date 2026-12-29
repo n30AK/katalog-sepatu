@@ -1437,8 +1437,49 @@ export default function App() {
     };
     const buildGenPrompt = (f = form) =>
       `${brandOf(f)} ${f.name || "sneakers"} ${f.category} shoes ${f.colorway || ""}, ${STYLE_PROMPTS[genStyle] || ""}, professional product photography, ultra detailed`;
-    const generateImage = (f = form, seed = genSeed) => {
+    // poles foto yang DIUPLOAD pengguna: cahaya, warna, ketajaman (canvas lokal)
+    const enhanceUploadedImage = (src, seed = 0) => new Promise((resolve, reject) => {
+      const img = new Image();
+      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const max = 1024;
+          const natW = img.naturalWidth || max, natH = img.naturalHeight || max;
+          const scale = Math.min(1, max / Math.max(natW, natH));
+          const w = Math.max(1, Math.round(natW * scale)), h = Math.max(1, Math.round(natH * scale));
+          const c = document.createElement("canvas"); c.width = w; c.height = h;
+          const x = c.getContext("2d");
+          const sat = 1.14 + (Math.abs(seed) % 3) * 0.05;
+          x.filter = `brightness(1.05) contrast(1.13) saturate(${sat.toFixed(2)})`;
+          x.drawImage(img, 0, 0, w, h);
+          const c2 = document.createElement("canvas"); c2.width = w; c2.height = h;
+          const x2 = c2.getContext("2d");
+          x2.filter = "contrast(1.28) brightness(1.02)";
+          x2.drawImage(c, 0, 0);
+          x.filter = "none"; x.globalCompositeOperation = "overlay"; x.globalAlpha = 0.22;
+          x.drawImage(c2, 0, 0);
+          x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+          resolve(c.toDataURL("image/jpeg", 0.92));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = reject;
+      img.src = src;
+    });
+    const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
+      const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
+      if (uploaded) {
+        setGenBusy(true);
+        logAgent("img", "✨ Agen Gambar memoles foto upload Anda (cahaya, warna, ketajaman)…");
+        try {
+          const out = await enhanceUploadedImage(uploaded, seed);
+          setGenImg(out);
+          logAgent("img", "📸 Agen Gambar: foto upload selesai dipoles — klik “Pakai Gambar Ini” untuk memasangnya");
+          return out;
+        } catch {
+          logAgent("img", "⚠️ Foto upload tidak bisa dipoles langsung — generator membuat gambar baru dari teks produk");
+        }
+      }
       const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(buildGenPrompt(f))}?width=1024&height=1024&nologo=true&seed=${seed}`;
       setGenImg(url); setGenBusy(true);
       logAgent(null, "✨ Agen Gambar AI sedang melukis foto produk… (seed " + seed + ")");
@@ -1658,8 +1699,8 @@ export default function App() {
             <div className="agent-card">
               <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
               {statusPill(agentStatus.img)}
-              <small>Generator gambar AI + upload foto + deteksi palet warna</small>
-              <button type="button" onClick={() => generateImage()}>✨ Generate Gambar AI</button>
+              <small>Generator gambar AI dari teks — dan memoles foto yang kamu upload</small>
+              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "✨ Poles Foto Upload" : "✨ Generate Gambar AI"}</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
@@ -1716,14 +1757,15 @@ export default function App() {
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
               </div>
               <div className="ai-row">
-                <button type="button" className="btn-primary small" onClick={() => generateImage()}>✨ Generate Gambar</button>
+                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "✨ Poles Foto Upload" : "✨ Generate Gambar"}</button>
                 <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
               </div>
-              {genBusy && <p className="hint">⏳ AI sedang melukis… beberapa detik ya.</p>}
+              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator akan memoles foto INI (cahaya, warna, ketajaman), bukan membuat gambar baru. Kosongkan foto di panel upload bila ingin gambar AI dari teks.</p>}
+              {genBusy && <p className="hint">⏳ AI sedang bekerja… beberapa detik ya.</p>}
               {genImg && (
                 <div className="gen-preview">
                   <img src={genImg} alt="Hasil generate AI"
-                    onLoad={() => { setGenBusy(false); logAgent("img", "📸 Agen Gambar: gambar AI selesai dibuat — klik “Pakai Gambar Ini” untuk memasangnya"); }}
+                    onLoad={() => { setGenBusy(false); logAgent("img", "📸 Agen Gambar: hasil selesai dibuat — klik “Pakai Gambar Ini” untuk memasangnya"); }}
                     onError={() => { setGenBusy(false); logAgent("img", "⚠️ Agen Gambar: generator AI gagal dimuat (internet?) — silakan upload foto manual"); showToast("Generator AI gagal dimuat — coba upload foto"); }} />
                   <button type="button" className="btn-primary small" onClick={useGeneratedImage}>📸 Pakai Gambar Ini ke Produk</button>
                 </div>
