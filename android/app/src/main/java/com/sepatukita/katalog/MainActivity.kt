@@ -350,6 +350,7 @@ private fun SepatuApp() {
     }
 
     val featured = products.filter { it.isFeatured }
+    val etalasePreview = products.sortedWith(compareByDescending<Product> { it.isNew }.thenByDescending { it.isFeatured }.thenByDescending { it.sold }).take(10)
     val hero = featured.firstOrNull() ?: products.firstOrNull()
     val favProducts = products.filter { favorites.contains(it.id) }
     val categories = listOf("Semua") + products.map { it.category }.distinct()
@@ -554,6 +555,19 @@ private fun SepatuApp() {
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // Etalase: produk terbaru (termasuk yang baru ditambahkan via Supabase) otomatis mejeng di sini
+                        if (etalasePreview.isNotEmpty()) {
+                            Spacer(Modifier.height(22.dp))
+                            SectionTitle("Etalase Produk", "terbaru")
+                            Text("Produk terbaru — termasuk yang baru di-upload admin — otomatis tampil di etalase ini.", color = InkSoft, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                items(etalasePreview) { p ->
+                                    ProductCard(p, favorites.contains(p.id), Modifier.width(190.dp), { openProduct(p) }) { toggleFav(p.id) }
                                 }
                             }
                         }

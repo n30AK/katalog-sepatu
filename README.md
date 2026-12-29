@@ -1,5 +1,7 @@
 # 👟 SEPATUKITA — Majalah Katalog Sepatu Digital
 
+> 📄 **Mencari `supabase/schema.sql`?** File itu ada di repo ini pada folder [`supabase/schema.sql`](supabase/schema.sql) (branch `arena/ab6044a0-katalog-sepatu` — bukan di `main` sebelum PR digabung). Di dalam aplikasi web, buka tab **Kelola + AI Studio** → kartu "File Supabase" untuk **menyalin / mengunduh / melihat SQL** tersebut langsung dari aplikasi.
+
 Aplikasi katalog produk sepatu bergaya **majalah**: foto produk, **harga (Rp)**, **link video per produk**, pengelompokan **merk**, **pencarian produk**, dan halaman detail produk dengan video review yang bisa langsung ditonton/di-klik.
 
 Proyek ini dikerjakan otomatis di repo **n30AK/katalog-sepatu** dan disiapkan untuk backend **Supabase** project [`psqoiotvsjdcrehqnnox`](https://supabase.com/dashboard/project/psqoiotvsjdcrehqnnox).
@@ -27,6 +29,9 @@ Proyek ini dikerjakan otomatis di repo **n30AK/katalog-sepatu** dan disiapkan un
 - **🎬 Video per produk** — di halaman detail video **ter-embed langsung** (YouTube) bila link-nya video YouTube, plus tombol "Buka di YouTube". Untuk produk lain tombol membuka pencarian video review di YouTube.
 - **Pesan via WhatsApp** — tombol hijau yang merangkai pesan pesanan otomatis (produk + ukuran + harga). Ganti nomor di `src/App.jsx` (`WA_NUMBER`) dan `android/.../MainActivity.kt`.
 - **Favorit & Terakhir Dilihat** — tersimpan lokal (localStorage / SharedPreferences).
+- **🏪 Etalase Produk** — etalase khusus (tab "Etalase" + seksi di beranda) dengan rak pajang bergaya toko. **Produk yang baru di-upload otomatis dipajang paling depan di etalase** (pita "⬆ UPLOAD BARU" + sorotan produk terbaru), tanpa pengaturan tambahan.
+- **🤖 AI Studio — Multi-Agen AI** (tab "Kelola + AI Studio"): **Agen Gambar** (generator gambar AI + analisis palet warna foto upload), **Agen Copywriter** (3 varian deskripsi), **Agen Video** (validasi/buat link video otomatis), **Agen Katalog** (kategori, badge, slug, kata kunci) — bisa dijalankan satu-satu atau sekaligus dengan tombol "🚀 Jalankan Semua Agen", lengkap dengan log aktivitas agen.
+- **✨ Generator Gambar & Upload Foto** — generate foto produk sepatu dengan AI (gratis via Pollinations, pilih gaya Studio/Street/Marketplace), atau **upload foto produk terbaru** (seret & letakkan): foto dikompres otomatis, palet warnanya dideteksi untuk mengisi colorway, lalu sekali **Simpan & Pasang di Etalase** produk langsung mejeng di etalase.
 - **Kelola Katalog (admin mini, tanpa coding)** — tab "Kelola" di aplikasi web: tambah produk dengan mengisi nama, merk, kategori, harga, **URL foto**, **link video**, deskripsi. Tersimpan ke Supabase bila terhubung, atau lokal bila belum.
 - **Sumber data live** — aplikasi otomatis beralih ke Supabase begitu `.env`/konfigurasi diisi; ubah foto/harga/video di dashboard Supabase → aplikasi langsung berubah, tanpa update aplikasi.
 
