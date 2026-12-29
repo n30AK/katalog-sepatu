@@ -1,6 +1,7 @@
 // Pengujian smoke otomatis SEPATUKITA — jalankan: node tests/smoke.mjs
 import { PRODUCTS, BRANDS, youtubeId, discountPct } from "../src/data.js";
 import { matchBrandFromText, suggestBrandsFromColors } from "../src/brandAgent.js";
+import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks, MARKETPLACES } from "../src/priceAgent.js";
 import fs from "fs";
 
 let pass = 0, fail = 0;
@@ -74,6 +75,23 @@ ok(app.includes("Panduan Ukuran"), "panduan ukuran ada");
 ok(app.includes("QR Produk"), "QR produk ada");
 ok(app.includes("#/produk/"), "deep link per produk ada");
 ok(app.includes("sk-dark"), "mode gelap ada");
+
+console.log("== Agen Pembanding Harga ==");
+{
+  const af1 = PRODUCTS[0];
+  const q = buildCompareQuery(af1, BRANDS);
+  ok(q.toLowerCase().includes("nike") && q.toLowerCase().includes("air force"), "kata kunci pembanding dari produk: " + q);
+  const bench = internalPriceBenchmark(PRODUCTS, af1);
+  ok(bench.count >= 1 && bench.median > 0, `benchmark internal katalog: ${bench.count} serupa, median ${bench.median}`);
+  const links = marketplaceLinks(q);
+  ok(MARKETPLACES.length >= 8 && links.length === MARKETPLACES.length, `${links.length} sumber marketplace`);
+  ok(links.find(m => m.name === "Tokopedia").url.includes("tokopedia.com/search"), "link Tokopedia valid");
+  ok(links.find(m => m.name === "Shopee").url.includes("shopee.co.id/search"), "link Shopee valid");
+  ok(links.every(m => /^https:\/\//.test(m.url)), "semua link sumber HTTPS");
+}
+ok(app.includes("Bandingkan Harga di Marketplace"), "seksi pembanding di detail produk ada");
+ok(app.includes("Agen Pembanding Harga"), "kartu agen pembanding ada di AI Studio");
+ok(app.includes("Cicilan 0%"), "info cicilan ada di detail");
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

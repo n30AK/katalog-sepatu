@@ -444,3 +444,18 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .app.dark .video-title { color: #ffedb8; }
 .app.dark .masthead { background: var(--paper); }
 .app.dark .searchbar, .app.dark .admin-form input, .app.dark .admin-form select, .app.dark .admin-form textarea, .app.dark .ai-panel input, .app.dark .ai-panel select { background: #fff8ea; color: #17120b; }
+
+/* ═══════════ PEMBANDING HARGA & CICILAN ═══════════ */
+.agent-grid { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
+.installment { font-size: 13px; line-height: 1.65; color: var(--ink-soft); background: #fff; border: 2px dashed var(--ink); border-radius: 14px; padding: 10px 14px; margin: 0 0 4px; }
+.installment strong { color: var(--ink); }
+.price-compare { margin-top: 18px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 var(--ink); }
+.price-compare h4 { margin: 0 0 6px; font-size: 18px; }
+.compare-sub { font-size: 13.5px; color: var(--ink-soft); line-height: 1.55; margin: 0 0 12px; }
+.compare-sub strong { color: var(--accent); }
+.compare-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.compare-source { display: flex; align-items: center; gap: 7px; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 9px 11px; font-weight: 800; font-size: 13px; color: var(--ink); text-decoration: none; }
+.compare-source:hover { background: var(--accent-2); }
+.compare-source small { margin-left: auto; color: var(--accent); font-weight: 900; }
+.compare-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, 1fr); } }

@@ -6,6 +6,7 @@ import {
 import { downloadInvoicePdf } from "./invoicePdf.js";
 import { downloadSalesReport } from "./reportExcel.js";
 import { recognizeBrand } from "./brandAgent.js";
+import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks } from "./priceAgent.js";
 import QRCode from "qrcode";
 import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
@@ -756,6 +757,8 @@ export default function App() {
     const [showSizeGuide, setShowSizeGuide] = useState(false);
     const [qrImg, setQrImg] = useState("");
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
+    const bench = internalPriceBenchmark(products, p);
+    const compareQuery = buildCompareQuery(p, brands);
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
     useEffect(() => {
       setPlayEmbed(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
@@ -787,6 +790,7 @@ export default function App() {
               <strong>{formatIDR(p.price)}</strong>
               {discountPct(p) > 0 && <><s>{formatIDR(p.original_price)}</s><span className="off">HEMAT {discountPct(p)}%</span></>}
             </div>
+            <p className="installment">💳 Cicilan 0%: <strong>3× {formatIDR(Math.round(p.price / 3))}</strong> · <strong>6× {formatIDR(Math.round(p.price / 6))}</strong> · <strong>12× {formatIDR(Math.round(p.price / 12))}</strong><br />🚚 Ongkir flat {formatIDR(Number(config.shippingFlat) || 0)} — <strong>GRATIS</strong> untuk pembelian ≥ {formatIDR(Number(config.freeThreshold) || 500000)}</p>
             {/* ── 🎬 VIDEO PRODUK: langsung di bawah harga, mudah ditemukan ── */}
             <div className="video-section compact">
               <h4 className="video-title">🎬 Video Review Produk</h4>
@@ -858,6 +862,26 @@ export default function App() {
             </div>
             <button type="button" className="btn-cart-add" onClick={() => addToCart(p, size)}>🛒 Tambah ke Keranjang</button>
                         {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+            <div className="price-compare">
+              <h4>💰 Bandingkan Harga di Marketplace</h4>
+              <p className="compare-sub">
+                Harga kami <strong>{formatIDR(p.price)}</strong>
+                {bench.count > 0 && <> · {bench.count} produk katalog serupa, median <strong>{formatIDR(bench.median)}</strong>{bench.position ? ` (${bench.position})` : ""}</>}
+                {" "}— cek harga pasar terkini di sumber berikut:
+              </p>
+              <div className="compare-grid">
+                {marketplaceLinks(compareQuery).map((m) => (
+                  <a key={m.name} className="compare-source" href={m.url} target="_blank" rel="noreferrer" title={m.desc}>
+                    <span>{m.emoji}</span>{m.name}<small>↗</small>
+                  </a>
+                ))}
+              </div>
+              <div className="compare-foot">
+                <span className="hint">Kata kunci: “{compareQuery}”</span>
+                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(compareQuery); showToast("Kata kunci disalin — tempel di marketplace ✓"); } catch { showToast(compareQuery); } }}>Salin Kata Kunci</button>
+              </div>
+              <p className="hint">Harga di marketplace berubah-ubah dan belum tentu termasuk ongkir/promo — pastikan di halaman sumber.</p>
+            </div>
             {qrImg && (
               <div className="qr-card">
                 <img src={qrImg} alt="QR produk" />
@@ -907,7 +931,7 @@ export default function App() {
     const [dragOver, setDragOver] = useState(false);
     const [palette, setPalette] = useState([]);
     const [copyVariants, setCopyVariants] = useState([]);
-    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle" });
+    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle", price: "idle" });
     const [agentLog, setAgentLog] = useState([]);
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
@@ -998,6 +1022,16 @@ export default function App() {
         logAgent("brand", "🔎 Agen Pengenal Merk: merk tidak dikenali dari gambar/teks ini — periksa manual");
       }
       return res;
+    };
+    const [priceScan, setPriceScan] = useState(null);
+    const runPriceAgent = async (f = form) => {
+      runAgent("price");
+      const q = buildCompareQuery({ ...f, brand: brands.find((b) => b.slug === f.brand_slug)?.name || f.brand }, brands);
+      const bench = internalPriceBenchmark(products, { ...f, brand: brands.find((b) => b.slug === f.brand_slug)?.name || f.brand, price: Number(f.price) || 0 });
+      const result = { query: q, bench, links: marketplaceLinks(q) };
+      setPriceScan(result);
+      logAgent("price", `💰 Agen Pembanding Harga: "${q}" — ${bench.count ? `${bench.count} katalog serupa (median ${formatIDR(bench.median)})` : "tidak ada pembanding internal"} · ${result.links.length} sumber marketplace siap diklik`);
+      return result;
     };
     const changeOrderStatus = async (order, status) => {
       const updated = orders.map((o) => (o === order || o.code === order.code ? { ...o, status } : o));
@@ -1203,7 +1237,7 @@ export default function App() {
     const runAllAgents = async () => {
       const f0 = { ...form };
       setAgentLog([]);
-      logAgent(null, "🚀 Orkestrator: menjalankan 5 agen secara berurutan…");
+      logAgent(null, "🚀 Orkestrator: menjalankan 6 agen secara berurutan…");
       // 1) Agen Gambar
       runAgent("img");
       let f1 = f0;
@@ -1224,7 +1258,11 @@ export default function App() {
       }
       await sleep(300);
       // 1b) Agen Pengenal Merk (kata kunci + palet; tanpa OCR agar pipeline tetap cepat)
-      await runBrandAgent({ ...f1, description: f1.description || "" }, false);
+      const brandRes = await runBrandAgent({ ...f1, description: f1.description || "" }, false);
+      const fBrand = brandRes?.candidates?.[0] ? { ...f1, brand_slug: brandRes.candidates[0].slug } : f1;
+      await sleep(250);
+      // 1c) Agen Pembanding Harga (memakai merk hasil deteksi di atas)
+      await runPriceAgent(fBrand);
       await sleep(350);
       // 2) Agen Copywriter
       const vars = genCopies(f1);
@@ -1233,7 +1271,7 @@ export default function App() {
       logAgent("copy", `✍️ Agen Copywriter: ${vars.length} varian deskripsi dibuat${f1.description ? " (deskripsi Anda dipertahankan)" : ""}`);
       await sleep(450);
       // 3) Agen Video
-      const f2 = runVideoAgent(f1);
+      const f2 = runVideoAgent(fBrand);
       await sleep(450);
       // 4) Agen Katalog
       runMetaAgent({ ...f2, description: f2.description || vars[0] });
@@ -1356,6 +1394,12 @@ export default function App() {
               <small>Kenali merk dari foto (OCR logo/teks) + kata kunci & palet warna</small>
               <button type="button" onClick={() => runBrandAgent()}>🔎 Kenali Merk dari Gambar</button>
             </div>
+            <div className="agent-card">
+              <span className="agent-emoji">💰</span><strong>Agen Pembanding Harga</strong>
+              {statusPill(agentStatus.price)}
+              <small>Cari harga produk yang sama di Tokopedia, Shopee, TikTok Shop, dll + bandingkan katalog sendiri</small>
+              <button type="button" onClick={() => runPriceAgent()}>💰 Cari Harga Pembanding</button>
+            </div>
           </div>
 
           <div className="ai-panels">
@@ -1404,6 +1448,20 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+              {priceScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">💰 Hasil Agen Pembanding Harga — kata kunci: “{priceScan.query}”</span>
+                  {priceScan.bench.count > 0 ? (
+                    <p className="hint">Di katalog kita: <strong>{priceScan.bench.count} produk serupa</strong>, harga {formatIDR(priceScan.bench.min)} – {formatIDR(priceScan.bench.max)} (median <strong>{formatIDR(priceScan.bench.median)}</strong>){priceScan.bench.position ? ` · produk ini ${priceScan.bench.position}` : ""}.</p>
+                  ) : <p className="hint">Belum ada produk katalog yang serupa untuk dibandingkan.</p>}
+                  <div className="compare-grid">
+                    {priceScan.links.map((m) => (
+                      <a key={m.name} className="compare-source" href={m.url} target="_blank" rel="noreferrer" title={m.desc}><span>{m.emoji}</span>{m.name}<small>↗</small></a>
+                    ))}
+                  </div>
+                  <p className="hint">Klik sumber untuk melihat harga pasar terkini (berubah-ubah; belum tentu termasuk ongkir/promo).</p>
                 </div>
               )}
               {brandBusy && <p className="hint">🔎 Agen Pengenal Merk sedang membaca gambar (OCR logo/teks)…</p>}
