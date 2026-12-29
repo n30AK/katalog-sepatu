@@ -72,6 +72,9 @@ npm run build      # hasil produksi di folder dist/
 
 Versi library: AGP 8.7.3 · Kotlin 2.0.21 · Compose BOM 2024.10.01 · Coil 2.7.0 · compileSdk/targetSdk 35.
 
+## 💼 Siap komersial?
+Lihat audit & checklist go-live lengkap di [`docs/KOMERSIAL.md`](docs/KOMERSIAL.md) — ringkasnya: katalog, pencarian (suara), etalase, keranjang+checkout ke Supabase, dan halaman legal sudah tersedia; yang tersisa untuk go-live publik adalah menjalankan `schema.sql`, mengganti nomor WA, foto berizin, deploy domain, dan build APK bertanda tangan.
+
 ## 🗂️ Struktur repo
 
 ```

@@ -53,3 +53,10 @@ export async function insertProduct(row) {
   const { error } = await supabase.from("products").insert([row]);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/** Simpan pesanan checkout ke tabel `orders`. */
+export async function insertOrder(row) {
+  if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
+  const { error } = await supabase.from("orders").insert([row]);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}

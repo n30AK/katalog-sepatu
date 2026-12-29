@@ -3,7 +3,7 @@ import {
   BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
   discountPct, formatIDR, youtubeId,
 } from "./data.js";
-import { fetchBrands, fetchProducts, insertProduct, isSupabaseConfigured } from "./supabaseClient.js";
+import { fetchBrands, fetchProducts, insertOrder, insertProduct, isSupabaseConfigured } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← ganti nomor WhatsApp toko Anda di sini
 const ls = {
@@ -29,6 +29,27 @@ const SORTS = [
   { value: "price-desc", label: "Harga Tertinggi" },
 ];
 
+
+// ── Halaman legal (template — sesuaikan dengan entitas usaha Anda) ──
+const LEGAL = {
+  privasi: { title: "Kebijakan Privasi", body: [
+    ["Data yang kami kumpulkan", "Nama, nomor WhatsApp, dan alamat pengiriman yang Anda isi saat checkout (hanya dipakai untuk memproses & mengirim pesanan). Riwayat pencarian, favorit, dan isi keranjang tersimpan di perangkat Anda sendiri (localStorage)."],
+    ["Penggunaan data", "Data pesanan dipakai untuk konfirmasi, pengiriman, dan layanan purna jual. Kami tidak menjual data pribadi Anda kepada pihak lain."],
+    ["Penyimpanan", "Data katalog & pesanan disimpan di Supabase. Foto produk dapat disimpan di Supabase Storage."],
+    ["Hak Anda", "Anda dapat meminta perbaikan/penghapusan data pribadi dengan menghubungi kami via WhatsApp pada nomor yang tercantum di aplikasi."],
+  ]},
+  syarat: { title: "Syarat & Ketentuan", body: [
+    ["Harga & stok", "Harga dalam Rupiah dapat berubah sewaktu-waktu. Ketersediaan stok & ukuran dikonfirmasi melalui WhatsApp setelah pesanan masuk. Foto merupakan representasi produk; warna asli dapat sedikit berbeda karena pencahayaan."],
+    ["Pembayaran", "Pembayaran dilakukan melalui metode yang disepakati saat konfirmasi (transfer bank / QRIS / COD sesuai ketersediaan). Pesanan diproses setelah pembayaran terkonfirmasi, kecuali COD."],
+    ["Pengiriman", "Pesanan dikirim dari Mojokerto, Jawa Timur ke seluruh Indonesia. Estimasi & biaya ongkir dikonfirmasi saat chat konfirmasi (gratis ongkir untuk pembelian ≥ Rp500.000 di dalam aplikasi)."],
+  ]},
+  retur: { title: "Pengembalian & Garansi", body: [
+    ["Penukaran ukuran", "Ukuran yang tidak pas dapat ditukar maksimal 14 hari sejak barang diterima, selama sepatu belum dipakai jalan di luar ruangan, tag masih terpasang, dan kemasan lengkap. Ongkir penukaran ditanggung pembeli kecuali kesalahan toko."],
+    ["Produk cacat / salah kirim", "Produk cacat produksi atau salah model/ukuran karena kesalahan kami akan diganti baru atau dana kembali 100%, termasuk ongkir bolak-balik. Laporkan maksimal 7 hari sejak diterima dengan menyertakan video unboxing."],
+    ["Tidak dapat dikembalikan", "Produk yang sudah dicuci, dipakai berlebihan, atau rusak karena pemakaian pribadi berada di luar cakupan pengembalian ini."],
+  ]},
+};
+
 function Stars({ rating }) {
   const full = Math.round(Number(rating || 0));
   return <span className="stars" aria-label={`Rating ${rating}`}>{"★".repeat(full)}{"☆".repeat(5 - full)}</span>;
@@ -48,6 +69,13 @@ export default function App() {
   const [sort, setSort] = useState("featured");
   const [favorites, setFavorites] = useState(() => ls.get("sk-favorites", []));
   const [recent, setRecent] = useState(() => ls.get("sk-recent", []));
+  const [cart, setCart] = useState(() => ls.get("sk-cart", []));
+  const [legal, setLegal] = useState(null);
+  const [coName, setCoName] = useState(""); const [coPhone, setCoPhone] = useState("");
+  const [coAddr, setCoAddr] = useState(""); const [coNote, setCoNote] = useState("");
+  const [coPay, setCoPay] = useState("Transfer Bank");
+  const [orderDone, setOrderDone] = useState(null);
+  const [placingOrder, setPlacingOrder] = useState(false);
   const [selected, setSelected] = useState(null);
   const [size, setSize] = useState(null);
   const [galleryIdx, setGalleryIdx] = useState(0);
@@ -121,6 +149,7 @@ export default function App() {
 
   useEffect(() => ls.set("sk-favorites", favorites), [favorites]);
   useEffect(() => ls.set("sk-recent", recent), [recent]);
+  useEffect(() => ls.set("sk-cart", cart), [cart]);
 
   const toggleFav = (id) => {
     setFavorites((f) => {
@@ -130,6 +159,44 @@ export default function App() {
     });
   };
 
+  const addToCart = (p, sizeSelected) => {
+    if (!sizeSelected) { showToast("Pilih ukuran sepatu dulu ya 👟"); return false; }
+    setCart((c) => {
+      const i = c.findIndex((x) => String(x.id) === String(p.id) && x.size === sizeSelected);
+      if (i >= 0) { const n = [...c]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return n; }
+      return [...c, { id: p.id, name: p.name, brand: p.brand, image_url: p.image_url, price: p.price, original_price: p.original_price, size: sizeSelected, qty: 1 }];
+    });
+    showToast("Masuk keranjang 🛒 — klik Keranjang untuk checkout");
+    return true;
+  };
+  const cartCount = cart.reduce((n, x) => n + (x.qty || 1), 0);
+  const cartSubtotal = cart.reduce((n, x) => n + x.price * (x.qty || 1), 0);
+  const cartShipping = cart.length === 0 ? 0 : cartSubtotal >= 500000 ? 0 : 15000;
+
+  const placeOrder = async () => {
+    if (cart.length === 0) { showToast("Keranjang masih kosong"); return; }
+    if (!coName.trim() || !coPhone.trim() || !coAddr.trim()) { showToast("Nama, nomor WhatsApp, dan alamat wajib diisi 📝"); return; }
+    setPlacingOrder(true);
+    const code = "SK-" + Date.now().toString().slice(-6);
+    const order = {
+      code, customer_name: coName.trim(), phone: coPhone.trim(), address: coAddr.trim(), note: coNote.trim(),
+      items: cart.map((x) => ({ name: x.name, brand: x.brand, size: x.size, qty: x.qty, price: x.price })),
+      subtotal: cartSubtotal, shipping: cartShipping, total: cartSubtotal + cartShipping,
+      payment_method: coPay, status: "baru",
+    };
+    if (isSupabaseConfigured) {
+      const res = await insertOrder(order);
+      if (!res.ok) console.warn("[SEPATUKITA] order ke Supabase gagal:", res.error);
+    }
+    const saved = [order, ...ls.get("sk-orders", [])];
+    ls.set("sk-orders", saved);
+    const lines = order.items.map((x) => `• ${x.brand ? x.brand + " " : ""}${x.name} (EU ${x.size}) ×${x.qty} — ${formatIDR(x.price * x.qty)}`).join("\n");
+    const waText = `Halo SEPATUKITA! Saya mau checkout pesanan ${code}:\n\n${lines}\n\nSubtotal: ${formatIDR(order.subtotal)}\nOngkir: ${order.shipping === 0 ? "GRATIS" : formatIDR(order.shipping)}\nTOTAL: ${formatIDR(order.total)}\nPembayaran: ${coPay}\n\nNama: ${order.customer_name}\nWA: ${order.phone}\nAlamat: ${order.address}${order.note ? "\nCatatan: " + order.note : ""}\n\nMohon konfirmasi stok & pembayaran. Terima kasih!`;
+    setOrderDone({ code, waText, total: order.total });
+    setCart([]); setPlacingOrder(false);
+    logOrderLocalMsg(code);
+  };
+  const logOrderLocalMsg = (code) => showToast("✓ Pesanan " + code + " dibuat — kirim via WhatsApp untuk konfirmasi");
   const openProduct = (p) => {
     setSelected(p); setSize(null); setGalleryIdx(0);
     setRecent((r) => [p.id, ...r.filter((x) => x !== idOf(p))].slice(0, 8));
@@ -270,13 +337,14 @@ export default function App() {
           <span>Edisi № 29 · {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
           <span className="mast-top-right">
             {installEvt && <button className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install Aplikasi</button>}
-            <span className="source-pill" title="Sumber data katalog">{source === "supabase" ? "● Supabase Live" : source === "memuat" ? "Memuat…" : "● Data Bawaan"}</span>
+            <button type="button" className="cart-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒{cartCount > 0 && <span className="cart-badge">{cartCount}</span>}</button>
+                        <span className="source-pill" title="Sumber data katalog">{source === "supabase" ? "● Supabase Live" : source === "memuat" ? "Memuat…" : "● Data Bawaan"}</span>
           </span>
         </div>
         <h1 className="logo" onClick={() => { setTab("home"); setSelected(null); }}>SEPATU<span>KITA</span></h1>
         <p className="tagline">MAJALAH KATALOG SEPATU DIGITAL — foto · harga · video review · semua merk</p>
         <nav className="topnav">
-          {[["home", "Beranda"], ["etalase", "🏪 Etalase"], ["cari", "Cari Produk"], ["favorit", `Favorit (${favorites.length})`], ["kelola", "Kelola + AI Studio"]].map(([k, label]) => (
+          {[["home", "Beranda"], ["etalase", "🏪 Etalase"], ["cari", "Cari Produk"], ["favorit", `Favorit (${favorites.length})`], ["kelola", "Kelola + AI Studio"], ["keranjang", `Keranjang (${cartCount})`]].map(([k, label]) => (
             <button key={k} className={tab === k && !selected ? "active" : ""} onClick={() => { setTab(k); setSelected(null); }}>{label}</button>
           ))}
         </nav>
@@ -361,6 +429,67 @@ export default function App() {
               <p>Upload fotonya (atau generate dengan AI), isi harga & link video — Agen AI kami yang menulis deskripsinya. Sekali simpan, langsung mejeng di etalase ini.</p>
               <button className="btn-primary" onClick={() => setTab("kelola")}>🤖 Buka AI Studio & Upload</button>
             </div>
+          </section>
+                ) : tab === "keranjang" ? (
+          /* ─────────────── KERANJANG & CHECKOUT ─────────────── */
+          <section className="page">
+            <h2 className="section-title">🛒 Keranjang Belanja <small>{cartCount} item</small></h2>
+            {orderDone ? (
+              <div className="empty order-success">
+                <div className="empty-emoji">✅</div>
+                <h3>Pesanan {orderDone.code} dibuat!</h3>
+                <p>Total <strong>{formatIDR(orderDone.total)}</strong> — terakhir, kirim pesanan ini ke WhatsApp kami agar stok & pembayaran dikonfirmasi admin:</p>
+                <div className="ai-row" style={{ justifyContent: "center" }}>
+                  <a className="btn-primary" href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(orderDone.waText)}`} target="_blank" rel="noreferrer">🟢 Kirim Pesanan via WhatsApp</a>
+                  <button type="button" className="chip" onClick={() => { setOrderDone(null); setTab("home"); }}>Lanjut Belanja</button>
+                </div>
+              </div>
+            ) : cart.length === 0 ? (
+              <div className="empty">
+                <div className="empty-emoji">🛒</div>
+                <h3>Keranjang kosong</h3>
+                <p>Buka produk, pilih ukuran, lalu klik "Tambah ke Keranjang".</p>
+                <button className="btn-primary" onClick={() => setTab("etalase")}>🏪 Jelajahi Etalase</button>
+              </div>
+            ) : (
+              <div className="cart-layout">
+                <div>
+                  {cart.map((x, i) => (
+                    <div key={i} className="cart-item">
+                      <img src={x.image_url} alt={x.name} />
+                      <div className="cart-item-info">
+                        <strong>{x.brand} {x.name}</strong>
+                        <small>Ukuran EU {x.size} · {formatIDR(x.price)}</small>
+                        <div className="qty-row">
+                          <button type="button" onClick={() => setCart((c) => c.map((y, j) => j === i ? { ...y, qty: Math.max(1, y.qty - 1) } : y))}>−</button>
+                          <span>{x.qty}</span>
+                          <button type="button" onClick={() => setCart((c) => c.map((y, j) => j === i ? { ...y, qty: y.qty + 1 } : y))}>+</button>
+                          <button type="button" className="cart-remove" onClick={() => setCart((c) => c.filter((_, j) => j !== i))}>Hapus</button>
+                        </div>
+                      </div>
+                      <strong className="cart-item-total">{formatIDR(x.price * x.qty)}</strong>
+                    </div>
+                  ))}
+                </div>
+                <form className="admin-form" onSubmit={(e) => { e.preventDefault(); placeOrder(); }}>
+                  <h3>Checkout</h3>
+                  <label>Nama lengkap *<input value={coName} onChange={(e) => setCoName(e.target.value)} placeholder="cth. Budi Santoso" required /></label>
+                  <label>Nomor WhatsApp *<input value={coPhone} onChange={(e) => setCoPhone(e.target.value)} placeholder="08xxxxxxxxxx" inputMode="tel" required /></label>
+                  <label>Alamat pengiriman *<textarea value={coAddr} onChange={(e) => setCoAddr(e.target.value)} rows="3" placeholder="Jalan, RT/RW, kelurahan, kecamatan, kota, kode pos" required /></label>
+                  <label>Metode pembayaran<select value={coPay} onChange={(e) => setCoPay(e.target.value)}>
+                    <option>Transfer Bank</option><option>QRIS</option><option>E-Wallet (OVO/DANA/GoPay)</option><option>COD (Bayar di Tempat)</option>
+                  </select></label>
+                  <label>Catatan (opsional)<input value={coNote} onChange={(e) => setCoNote(e.target.value)} placeholder="cth. titip di satpam" /></label>
+                  <div className="order-summary">
+                    <div><span>Subtotal</span><strong>{formatIDR(cartSubtotal)}</strong></div>
+                    <div><span>Ongkir {cartSubtotal >= 500000 ? "(GRATIS ≥ Rp500rb 🎉)" : ""}</span><strong>{cartShipping === 0 ? "GRATIS" : formatIDR(cartShipping)}</strong></div>
+                    <div className="order-total"><span>Total bayar</span><strong>{formatIDR(cartSubtotal + cartShipping)}</strong></div>
+                  </div>
+                  <button className="btn-primary grow-full" disabled={placingOrder}>{placingOrder ? "Memproses…" : "Buat Pesanan 🧾"}</button>
+                  <p className="hint">Pesanan tersimpan{isSupabaseConfigured ? " ke Supabase" : " di perangkat ini"} lalu dikirim ke admin via WhatsApp untuk konfirmasi stok & pembayaran. Belum ada pembayaran online otomatis — lihat <button type="button" className="inline-link" onClick={() => setLegal("syarat")}>Syarat & Ketentuan</button>.</p>
+                </form>
+              </div>
+            )}
           </section>
         ) : tab === "favorit" ? (
           /* ─────────────── FAVORIT ─────────────── */
@@ -499,6 +628,11 @@ export default function App() {
         <div className="footer-logo">SEPATU<span>KITA</span></div>
         <p>Majalah katalog sepatu digital · Mojokerto, Jawa Timur 🇮🇩</p>
         <p className="footer-small">Data produk tersimpan di Supabase{source === "supabase" ? " (live)" : ""}. Foto: katalog merk & marketplace. Video: YouTube.</p>
+        <div className="footer-legal">
+          <button type="button" onClick={() => setLegal("privasi")}>Kebijakan Privasi</button><span>·</span>
+          <button type="button" onClick={() => setLegal("syarat")}>Syarat & Ketentuan</button><span>·</span>
+          <button type="button" onClick={() => setLegal("retur")}>Pengembalian & Garansi</button>
+        </div>
       </footer>
 
       {/* Navigasi bawah ala aplikasi Android */}
@@ -510,6 +644,16 @@ export default function App() {
         ))}
       </nav>
 
+      {legal && LEGAL[legal] && (
+        <div className="legal-overlay" onClick={() => setLegal(null)}>
+          <div className="legal-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="legal-head"><h3>{LEGAL[legal].title}</h3><button type="button" className="clear-btn" onClick={() => setLegal(null)}>✕</button></div>
+            {LEGAL[legal].body.map(([h, p], i) => <div key={i}><h4>{h}</h4><p>{p}</p></div>)}
+            <p className="hint">Template awal — sesuaikan dengan nama & alamat resmi usaha Anda sebelum dipakai untuk berjualan.</p>
+            <button type="button" className="btn-primary small" onClick={() => setLegal(null)}>Tutup</button>
+          </div>
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
@@ -618,7 +762,8 @@ export default function App() {
               <button className={`icon-action ${favorites.includes(p.id) ? "on" : ""}`} onClick={() => toggleFav(p.id)} aria-label="Favorit">♥</button>
               <button className="icon-action" onClick={() => shareProduct(p)} aria-label="Bagikan">↗</button>
             </div>
-            {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+            <button type="button" className="btn-cart-add" onClick={() => addToCart(p, size)}>🛒 Tambah ke Keranjang</button>
+                        {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
           </div>
         </div>
 

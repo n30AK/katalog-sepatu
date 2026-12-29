@@ -66,6 +66,25 @@ create table if not exists public.favorites (
   unique (user_id, product_id)
 );
 
+-- Pesanan dari checkout aplikasi
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  customer_name text not null,
+  phone text not null,
+  address text,
+  note text,
+  items jsonb not null default '[]'::jsonb,
+  subtotal bigint not null default 0,
+  shipping bigint not null default 0,
+  total bigint not null default 0,
+  payment_method text,
+  status text not null default 'baru' check (status in ('baru','dikonfirmasi','dikirim','selesai','batal')),
+  created_at timestamptz not null default now()
+);
+create index if not exists orders_status_idx on public.orders(status, created_at desc);
+create index if not exists orders_code_idx on public.orders(code);
+
 -- ── Row Level Security ──────────────────────────────────────────────────────
 alter table public.brands enable row level security;
 alter table public.products enable row level security;
@@ -88,6 +107,14 @@ create policy "products_anon_insert" on public.products for insert to anon with 
 drop policy if exists "favorites_owner_all" on public.favorites;
 create policy "favorites_owner_all" on public.favorites for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+alter table public.orders enable row level security;
+drop policy if exists "orders_anon_insert" on public.orders;
+create policy "orders_anon_insert" on public.orders for insert to anon with check (true);
+drop policy if exists "orders_admin_read" on public.orders;
+create policy "orders_admin_read" on public.orders for select to authenticated using (true);
+drop policy if exists "orders_admin_update" on public.orders;
+create policy "orders_admin_update" on public.orders for update to authenticated using (true) with check (true);
 
 -- ── Storage bucket foto produk (public) ─────────────────────────────────────
 insert into storage.buckets (id, name, public)
