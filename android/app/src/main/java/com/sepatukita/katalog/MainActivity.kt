@@ -816,13 +816,19 @@ private fun geminiPostRaw(model: String, key: String, body: JSONObject): Pair<In
 private fun geminiEditImage(key: String, b64: String, mime: String, prompt: String): Bitmap {
     val models = listOf("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3-pro-image", "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview")
     var lastError = "Semua model gambar Gemini gagal"
+    var firstError: String? = null
     for (model in models) {
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
             .put(JSONObject().put("text", prompt))
             .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64))))))
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT").put("IMAGE")))
         val (code, text) = geminiPostRaw(model, key, body)
-        if (code == 404) { lastError = "HTTP 404: " + googleErrorMessage(text); continue }
+        if (code == 404 || code == 403) {
+            val msg = "HTTP $code: " + googleErrorMessage(text)
+            if (firstError == null) firstError = msg
+            lastError = msg
+            continue
+        }
         if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
         val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
         for (i in 0 until parts.length()) {
@@ -843,23 +849,29 @@ private fun geminiEditImage(key: String, b64: String, mime: String, prompt: Stri
         for (i in 0 until parts.length()) txt.append(parts.getJSONObject(i).optString("text"))
         throw IllegalStateException(if (txt.isNotBlank()) "AI hanya menjawab teks: " + txt.toString().take(160) else "Balasan AI tidak berisi gambar — coba lagi")
     }
-    throw IllegalStateException(lastError)
+    throw IllegalStateException(firstError ?: lastError)
 }
 
 private fun testGeminiKey(key: String): String {
     val textModels = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash")
     var lastError = "Semua model teks tidak tersedia untuk kunci ini"
+    var firstError: String? = null
     for (model in textModels) {
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply only: OK")))))
         val (code, text) = geminiPostRaw(model, key, body)
-        if (code == 404) { lastError = "HTTP 404: " + googleErrorMessage(text); continue }
+        if (code == 404 || code == 403) {
+            val msg = "HTTP $code: " + googleErrorMessage(text)
+            if (firstError == null) firstError = msg
+            lastError = msg
+            continue
+        }
         if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
         val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
         val sb = StringBuilder()
         for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
         return sb.toString().trim().ifBlank { "(balasan kosong)" }
     }
-    throw IllegalStateException(lastError)
+    throw IllegalStateException(firstError ?: lastError)
 }
 
 private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {

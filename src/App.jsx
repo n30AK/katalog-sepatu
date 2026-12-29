@@ -1508,8 +1508,8 @@ export default function App() {
           const cornerAvg = (cx0, cy0) => { let r = 0, g = 0, b = 0, n = 0; for (let y = cy0; y < cy0 + 6 && y < natH; y++) for (let x = cx0; x < cx0 + 6 && x < natW; x++) { const i = (y * natW + x) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; } return n ? [r / n, g / n, b / n] : [255, 255, 255]; };
           const cs = [cornerAvg(0, 0), cornerAvg(natW - 6, 0), cornerAvg(0, natH - 6), cornerAvg(natW - 6, natH - 6)];
           const bgc = cs.reduce((a, c) => [a[0] + c[0] / 4, a[1] + c[1] / 4, a[2] + c[2] / 4], [0, 0, 0]);
-          const dist2 = (x, y) => { const i = (y * natW + x) * 4; const dr = data[i] - bgc[0], dg = data[i + 1] - bgc[1], db = data[i + 2] - bgc[2]; return dr * dr + dg * dg + db * db; };
-          const T2 = 42 * 42;
+          const dist2 = (x, y) => { const i = (y * natW + x) * 4; let m = Infinity; for (const c of cs) { const dr = data[i] - c[0], dg = data[i + 1] - c[1], db = data[i + 2] - c[2]; const d2 = dr * dr + dg * dg + db * db; if (d2 < m) m = d2; } return m; };
+          const T2 = 55 * 55;
           const seen = new Uint8Array(natW * natH);
           const stack = [];
           const pushIfBg = (x, y) => { const idx = y * natW + x; if (!seen[idx] && dist2(x, y) < T2) { seen[idx] = 2; stack.push(idx); } };
@@ -1521,14 +1521,17 @@ export default function App() {
             if (x > 0) pushIfBg(x - 1, y); if (x < natW - 1) pushIfBg(x + 1, y); if (y > 0) pushIfBg(x, y - 1); if (y < natH - 1) pushIfBg(x, y + 1);
           }
           let minX = natW, minY = natH, maxX = -1, maxY = -1;
+          let keyed = 0;
           for (let y = 0; y < natH; y++) for (let x = 0; x < natW; x++) {
             const idx = y * natW + x; const i = idx * 4;
             if (seen[idx] === 1) {
+              keyed++;
               const d = Math.sqrt(dist2(x, y));
-              data[i + 3] = d < 16 ? 0 : d > 42 ? 255 : Math.round((d - 16) / 26 * 255);
+              data[i + 3] = d < 20 ? 0 : d > 55 ? 255 : Math.round((d - 20) / 35 * 255);
             }
             if (data[i + 3] > 10) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
           }
+          if (keyed / (natW * natH) < 0.12) logAgent("img", "ℹ️ Latar foto ini sulit dipisahkan otomatis (hanya terdeteksi sebagian kecil) — foto berlatar polos/seragam memberi hasil studio paling bersih");
           if (maxX < 0) { reject(new Error("produk tidak ditemukan")); return; }
           bx.putImageData(imageData, 0, 0);
           const cropW = maxX - minX + 1, cropH = maxY - minY + 1;
@@ -1594,6 +1597,7 @@ export default function App() {
       if (!b64) throw new Error("foto tidak terbaca");
       const models = ["gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3-pro-image", "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview"];
       let lastErr = null;
+      let firstErr = null;
       for (const model of models) {
         try {
           const json = await geminiPost(model, key, {
@@ -1611,14 +1615,16 @@ export default function App() {
           throw new Error(txt ? "AI hanya menjawab teks: " + txt.slice(0, 160) : "Balasan AI tidak berisi gambar — coba lagi");
         } catch (e) {
           lastErr = e;
-          if (e.status !== 404) throw e;
+          if (!firstErr) firstErr = e;
+          if (e.status !== 404 && e.status !== 403) throw e;
         }
       }
-      throw lastErr || new Error("Semua model gambar Gemini gagal");
+      throw firstErr || lastErr || new Error("Semua model gambar Gemini gagal");
     };
     const testGeminiKey = async (key) => {
       const textModels = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
       let lastErr = null;
+      let firstErr = null;
       for (const model of textModels) {
         try {
           const json = await geminiPost(model, key, { contents: [{ parts: [{ text: "Reply only: OK" }] }] });
@@ -1626,10 +1632,11 @@ export default function App() {
           return txt || "(balasan kosong)";
         } catch (e) {
           lastErr = e;
-          if (e.status !== 404) throw e;
+          if (!firstErr) firstErr = e;
+          if (e.status !== 404 && e.status !== 403) throw e;
         }
       }
-      throw lastErr || new Error("Semua model teks tidak tersedia untuk kunci ini");
+      throw firstErr || lastErr || new Error("Semua model teks tidak tersedia untuk kunci ini");
     };
     const runGeminiKeyTest = async () => {
       const k = (cfgForm.geminiKey || "").trim();
@@ -1670,10 +1677,13 @@ export default function App() {
       );
       if (uploaded) {
         setGenBusy(true);
-        if (config.geminiKey) {
+        const apiKey = ((config.geminiKey || cfgForm.geminiKey || "") + "").trim();
+        if (apiKey) {
+          if (!config.geminiKey && cfgForm.geminiKey) logAgent("img", "🔑 Memakai kunci yang baru diketik di Pengaturan (belum tersimpan — tekan “Simpan” di Pengaturan Toko agar permanen)");
           logAgent("img", "🤖 Agen Gambar AI (Gemini) membuat gambar etalase BARU dari foto Anda — produk diminta tetap persis sama, hanya adegan & latarnya yang baru…");
           try {
-            let out = await geminiEditImage(uploaded, editPrompt, config.geminiKey);
+            let out = await geminiEditImage(uploaded, editPrompt, apiKey);
+            let aiUnchanged = false;
             try {
               const before = await backgroundSignature(uploaded);
               const after = await backgroundSignature(out);
@@ -1681,17 +1691,27 @@ export default function App() {
               if (sameBg) {
                 logAgent("img", "🔍 Hasil AI latarnya masih mirip foto asli — diulang sekali dengan perintah ganti latar total…");
                 const stronger = editPrompt + "\nCRITICAL: The previous attempt kept the original background. This time you MUST completely replace the entire background with a brand-new scene; no part of the original backdrop, wall or floor may remain visible. Keep only the product itself pixel-faithful.";
-                out = await geminiEditImage(uploaded, stronger, config.geminiKey);
-                logAgent("img", "🔍 Percobaan kedua selesai — bandingkan latar barunya dengan foto asli");
+                out = await geminiEditImage(uploaded, stronger, apiKey);
+                const after2 = await backgroundSignature(out);
+                const stillSame = after2 && before.every((c, i) => Math.hypot(c[0] - after2[i][0], c[1] - after2[i][1], c[2] - after2[i][2]) < 26);
+                if (stillSame) {
+                  aiUnchanged = true;
+                  logAgent("img", "🔍 AI tetap mempertahankan latar asli pada percobaan kedua — beralih ke latar studio otomatis");
+                } else {
+                  logAgent("img", "🔍 Percobaan kedua: latar berhasil berubah ✓");
+                }
               } else {
                 logAgent("img", "🔍 Hasil dicek: latar berhasil berubah ✓");
               }
             } catch {}
-            setGenImg(out);
-            logAgent("img", "📸 Gambar etalase baru dari AI selesai — periksa baik-baik hasil produknya, lalu klik “Pakai Gambar Ini” bila tetap sama persis");
-            return out;
+            if (!aiUnchanged) {
+              setGenImg(out);
+              logAgent("img", "📸 Gambar etalase baru dari AI selesai — periksa baik-baik hasil produknya, lalu klik “Pakai Gambar Ini” bila tetap sama persis");
+              return out;
+            }
           } catch (e) {
             logAgent("img", "⚠️ AI Gemini gagal (" + e.message + ") — beralih ke latar studio otomatis dari foto Anda");
+            showToast("⚠️ AI Gemini gagal: " + e.message + " — dipakai latar studio otomatis");
           }
         }
         logAgent("img", "🏪 Agen Gambar membuat LATAR STUDIO BARU dari foto Anda — produk tetap persis sama (warna, logo, detail tidak diubah), hanya latarnya yang baru…");

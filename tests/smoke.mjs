@@ -221,5 +221,12 @@ ok(kt2.includes("Studio Baru Total"), "tingkat Studio Baru Total ada di APK");
   ok(!ps.includes("COMPLETELY REPLACE"), "tingkat latar rapi tidak memaksa ganti total");
 }
 
+
+console.log("== Perbaikan akar masalah generator ==");
+ok(app.includes("status !== 404 && e.status !== 403"), "web: rantai model lanjut saat model pertama ditolak (403)");
+ok(app.includes("belum tersimpan"), "web: kunci yang baru diketik langsung dipakai");
+ok(app.includes("tetap mempertahankan latar asli"), "web: beralih otomatis bila AI tak mengubah latar");
+ok(kt2.includes("code == 403"), "APK: rantai model lanjut saat model pertama ditolak (403)");
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
