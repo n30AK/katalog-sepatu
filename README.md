@@ -62,18 +62,15 @@ npm run build      # hasil produksi di folder dist/
 
 ## 🤖 Menjalankan aplikasi Android
 
-1. Buka **Android Studio** (Ladybug atau lebih baru) → *Open* folder `android/`.
-2. Android Studio akan melakukan Gradle Sync. Catatan: berkas `gradle-wrapper.jar` tidak disertakan di repo — bila diminta, pilih **Create wrapper** / jalankan sekali:
-   ```bash
-   cd android && gradle wrapper --gradle-version 8.9   # butuh Gradle terpasang
-   ```
-3. (Opsional) Isi `android/local.properties` dengan kredensial Supabase (lihat langkah Supabase di atas) — tanpa itu aplikasi memakai data bawaan + foto dari assets, tetap jalan penuh secara offline.
-4. **Run ▶** ke emulator/perangkat, atau **Build → Build APK(s)** untuk menghasilkan APK yang bisa dibagikan/di-install langsung.
+1. **Tanpa install apa-apa (disarankan):** buka tab **Actions** di GitHub repo ini → workflow *Build SEPATUKITA APK* → unduh artefak **`SEPATUKITA-APK`** → ekstrak → `app-debug.apk` siap di-install langsung di HP (APK pribadi/sideload, tanpa Play Store).
+2. **Script 1-klik:** Windows `android\build-apk.bat`, Linux/Mac `./android/build-apk.sh` — menghasilkan `SEPATUKITA.apk` di folder utama repo (butuh JDK 17 + Android SDK).
+3. **Android Studio:** buka folder `android/` → **Run ▶** ke emulator/perangkat, atau **Build → Build APK(s)**. Wrapper Gradle (`gradlew` + jar) sudah disertakan — tidak perlu generate ulang.
+   (Opsional) Isi `android/local.properties` dengan kredensial Supabase (lihat langkah Supabase di atas) — tanpa itu aplikasi memakai data bawaan + foto dari assets, tetap jalan penuh secara offline.
 
 Versi library: AGP 8.7.3 · Kotlin 2.0.21 · Compose BOM 2024.10.01 · Coil 2.7.0 · compileSdk/targetSdk 35.
 
-## 💼 Siap komersial?
-Lihat audit & checklist go-live lengkap di [`docs/KOMERSIAL.md`](docs/KOMERSIAL.md) — ringkasnya: katalog, pencarian (suara), etalase, keranjang+checkout ke Supabase, dan halaman legal sudah tersedia; yang tersisa untuk go-live publik adalah menjalankan `schema.sql`, mengganti nomor WA, foto berizin, deploy domain, dan build APK bertanda tangan.
+## 💼 Siap pakai sebagai APK pribadi (tanpa Play Store)
+Lihat audit lengkap di [`docs/KOMERSIAL.md`](docs/KOMERSIAL.md). Ringkasnya: katalog, pencarian suara, etalase, keranjang+checkout ke Supabase, halaman legal, pengaturan toko (nomor WA/ongkir/pembayaran), dan kelola pesanan sudah tersedia. APK pribadi bisa diunduh dari **GitHub Actions → artefak SEPATUKITA-APK** atau dibuat dengan `android/build-apk.bat`. Pengujian otomatis: `node tests/smoke.mjs`.
 
 ## 🗂️ Struktur repo
 

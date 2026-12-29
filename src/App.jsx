@@ -3,9 +3,9 @@ import {
   BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
   discountPct, formatIDR, youtubeId,
 } from "./data.js";
-import { fetchBrands, fetchProducts, insertOrder, insertProduct, isSupabaseConfigured } from "./supabaseClient.js";
+import { fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, updateOrderStatus } from "./supabaseClient.js";
 
-const WA_NUMBER = "6281234567890"; // ← ganti nomor WhatsApp toko Anda di sini
+const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -76,6 +76,15 @@ export default function App() {
   const [coPay, setCoPay] = useState("Transfer Bank");
   const [orderDone, setOrderDone] = useState(null);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA — Mojokerto, Jawa Timur", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
+  useEffect(() => ls.set("sk-config", config), [config]);
+  const waNumber = (() => {
+    const d = String(config.wa || WA_NUMBER).replace(/\D/g, "");
+    if (!d) return WA_NUMBER;
+    if (d.startsWith("62")) return d;
+    if (d.startsWith("0")) return "62" + d.slice(1);
+    return "62" + d;
+  })();
   const [selected, setSelected] = useState(null);
   const [size, setSize] = useState(null);
   const [galleryIdx, setGalleryIdx] = useState(0);
@@ -171,7 +180,7 @@ export default function App() {
   };
   const cartCount = cart.reduce((n, x) => n + (x.qty || 1), 0);
   const cartSubtotal = cart.reduce((n, x) => n + x.price * (x.qty || 1), 0);
-  const cartShipping = cart.length === 0 ? 0 : cartSubtotal >= 500000 ? 0 : 15000;
+  const cartShipping = cart.length === 0 ? 0 : cartSubtotal >= (Number(config.freeThreshold) || 500000) ? 0 : (Number(config.shippingFlat) || 0);
 
   const placeOrder = async () => {
     if (cart.length === 0) { showToast("Keranjang masih kosong"); return; }
@@ -279,7 +288,7 @@ export default function App() {
   const orderWA = (p) => {
     if (!size) { showToast("Pilih ukuran sepatu dulu ya 👟"); return; }
     const msg = `Halo SEPATUKITA! Saya mau pesan:\n\n• ${p.name} (${brandNameOf(p)})\n• Ukuran EU ${size}\n• Harga ${formatIDR(p.price)}\n\nMohon info stok & pembayaran. Terima kasih!`;
-    window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
+    window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
   // ── komponen kecil ────────────────────────────────────────────────────────
@@ -439,8 +448,9 @@ export default function App() {
                 <div className="empty-emoji">✅</div>
                 <h3>Pesanan {orderDone.code} dibuat!</h3>
                 <p>Total <strong>{formatIDR(orderDone.total)}</strong> — terakhir, kirim pesanan ini ke WhatsApp kami agar stok & pembayaran dikonfirmasi admin:</p>
+                {config.paymentInfo && <div className="payment-info"><strong>💳 Instruksi Pembayaran:</strong><pre>{config.paymentInfo}</pre></div>}
                 <div className="ai-row" style={{ justifyContent: "center" }}>
-                  <a className="btn-primary" href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(orderDone.waText)}`} target="_blank" rel="noreferrer">🟢 Kirim Pesanan via WhatsApp</a>
+                  <a className="btn-primary" href={`https://wa.me/${waNumber}?text=${encodeURIComponent(orderDone.waText)}`} target="_blank" rel="noreferrer">🟢 Kirim Pesanan via WhatsApp</a>
                   <button type="button" className="chip" onClick={() => { setOrderDone(null); setTab("home"); }}>Lanjut Belanja</button>
                 </div>
               </div>
@@ -482,7 +492,7 @@ export default function App() {
                   <label>Catatan (opsional)<input value={coNote} onChange={(e) => setCoNote(e.target.value)} placeholder="cth. titip di satpam" /></label>
                   <div className="order-summary">
                     <div><span>Subtotal</span><strong>{formatIDR(cartSubtotal)}</strong></div>
-                    <div><span>Ongkir {cartSubtotal >= 500000 ? "(GRATIS ≥ Rp500rb 🎉)" : ""}</span><strong>{cartShipping === 0 ? "GRATIS" : formatIDR(cartShipping)}</strong></div>
+                    <div><span>Ongkir {cartSubtotal >= (Number(config.freeThreshold) || 500000) ? `(GRATIS ≥ ${formatIDR(Number(config.freeThreshold) || 500000)} 🎉)` : ""}</span><strong>{cartShipping === 0 ? "GRATIS" : formatIDR(cartShipping)}</strong></div>
                     <div className="order-total"><span>Total bayar</span><strong>{formatIDR(cartSubtotal + cartShipping)}</strong></div>
                   </div>
                   <button className="btn-primary grow-full" disabled={placingOrder}>{placingOrder ? "Memproses…" : "Buat Pesanan 🧾"}</button>
@@ -626,7 +636,7 @@ export default function App() {
 
       <footer className="footer">
         <div className="footer-logo">SEPATU<span>KITA</span></div>
-        <p>Majalah katalog sepatu digital · Mojokerto, Jawa Timur 🇮🇩</p>
+        <p>Majalah katalog sepatu digital · {config.business}</p>
         <p className="footer-small">Data produk tersimpan di Supabase{source === "supabase" ? " (live)" : ""}. Foto: katalog merk & marketplace. Video: YouTube.</p>
         <div className="footer-legal">
           <button type="button" onClick={() => setLegal("privasi")}>Kebijakan Privasi</button><span>·</span>
@@ -648,6 +658,7 @@ export default function App() {
         <div className="legal-overlay" onClick={() => setLegal(null)}>
           <div className="legal-modal" onClick={(e) => e.stopPropagation()}>
             <div className="legal-head"><h3>{LEGAL[legal].title}</h3><button type="button" className="clear-btn" onClick={() => setLegal(null)}>✕</button></div>
+            <p className="hint">Pengelola: {config.business}</p>
             {LEGAL[legal].body.map(([h, p], i) => <div key={i}><h4>{h}</h4><p>{p}</p></div>)}
             <p className="hint">Template awal — sesuaikan dengan nama & alamat resmi usaha Anda sebelum dipakai untuk berjualan.</p>
             <button type="button" className="btn-primary small" onClick={() => setLegal(null)}>Tutup</button>
@@ -791,6 +802,29 @@ export default function App() {
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
     const [genImg, setGenImg] = useState("");
     const [genBusy, setGenBusy] = useState(false);
+    const [cfgForm, setCfgForm] = useState(() => ({ ...config }));
+    const [orders, setOrders] = useState([]);
+    const [ordersSource, setOrdersSource] = useState("");
+    useEffect(() => {
+      (async () => {
+        if (isSupabaseConfigured) {
+          const rows = await fetchOrders();
+          if (rows) { setOrders(rows); setOrdersSource("Supabase ☁️"); return; }
+        }
+        setOrders(ls.get("sk-orders", [])); setOrdersSource("Perangkat ini 💾");
+      })();
+    }, []);
+    const changeOrderStatus = async (order, status) => {
+      const updated = orders.map((o) => (o === order || o.code === order.code ? { ...o, status } : o));
+      setOrders(updated);
+      const local = ls.get("sk-orders", []).map((o) => (o.code === order.code ? { ...o, status } : o));
+      ls.set("sk-orders", local);
+      if (isSupabaseConfigured && order.id) {
+        const res = await updateOrderStatus(order.id, status);
+        if (!res.ok) showToast("Status tersimpan lokal; gagal ke Supabase: " + res.error);
+      }
+      showToast("Status pesanan " + order.code + " → " + status);
+    };
     const custom = products.filter((p) => String(p.id).startsWith("local-"));
     const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1193,6 +1227,37 @@ export default function App() {
             <strong>📟 Log Aktivitas Agen</strong>
             {agentLog.length === 0 ? <p>Belum ada aktivitas. Klik “🚀 Jalankan Semua Agen” atau gunakan tombol pada kartu agen.</p>
               : agentLog.map((l, i) => <div key={i}>{l}</div>)}
+          </div>
+        </div>
+
+        <div className="admin-grid settings-grid">
+          <form className="admin-form" onSubmit={(e) => { e.preventDefault(); setConfig({ ...cfgForm, shippingFlat: Number(cfgForm.shippingFlat) || 0, freeThreshold: Number(cfgForm.freeThreshold) || 500000 }); showToast("✓ Pengaturan toko disimpan"); }}>
+            <h3>⚙️ Pengaturan Toko</h3>
+            <label>Nomor WhatsApp toko<input value={cfgForm.wa} onChange={(e) => setCfgForm((f) => ({ ...f, wa: e.target.value }))} placeholder="081234567890 (otomatis jadi 62…)" inputMode="tel" /></label>
+            <label>Nama & alamat usaha<input value={cfgForm.business} onChange={(e) => setCfgForm((f) => ({ ...f, business: e.target.value }))} placeholder="SEPATUKITA — Mojokerto, Jawa Timur" /></label>
+            <div className="form-2col">
+              <label>Ongkir flat (Rp)<input type="number" min="0" value={cfgForm.shippingFlat} onChange={(e) => setCfgForm((f) => ({ ...f, shippingFlat: e.target.value }))} /></label>
+              <label>Gratis ongkir mulai (Rp)<input type="number" min="0" value={cfgForm.freeThreshold} onChange={(e) => setCfgForm((f) => ({ ...f, freeThreshold: e.target.value }))} /></label>
+            </div>
+            <label>Instruksi pembayaran (tampil setelah checkout)<textarea rows="3" value={cfgForm.paymentInfo} onChange={(e) => setCfgForm((f) => ({ ...f, paymentInfo: e.target.value }))} placeholder={"Transfer BCA 1234567890 a.n. SEPATUKITA\natau QRIS: kirim bukti via WhatsApp"} /></label>
+            <button className="btn-primary small" type="submit">💾 Simpan Pengaturan</button>
+            <p className="hint">Nomor WA aktif: <strong>+{waNumber}</strong>. Pengaturan tersimpan di perangkat ini (localStorage).</p>
+          </form>
+          <div className="admin-info">
+            <h3>🧾 Kelola Pesanan <small style={{ fontSize: 12, color: "var(--ink-soft)" }}>sumber: {ordersSource || "…"}</small></h3>
+            {orders.length === 0 ? <p className="hint">Belum ada pesanan. Pesanan dari checkout akan muncul di sini{isSupabaseConfigured ? " (dari Supabase)" : " (tersimpan di perangkat ini sampai Supabase dihubungkan)"}.</p> :
+              orders.map((o, i) => (
+                <div key={o.id || o.code || i} className="order-row">
+                  <div className="order-row-head"><strong>{o.code}</strong><span>{formatIDR(o.total)}</span></div>
+                  <small>{o.customer_name} · {o.phone} · {(o.items || []).length} item · {o.payment_method || ""}</small>
+                  <div className="order-row-foot">
+                    <select value={o.status || "baru"} onChange={(e) => changeOrderStatus(o, e.target.value)} aria-label="Status pesanan">
+                      {["baru", "dikonfirmasi", "dikirim", "selesai", "batal"].map((st) => <option key={st} value={st}>{st}</option>)}
+                    </select>
+                    {o.phone && <a className="chip small-chip" href={`https://wa.me/${String(o.phone).replace(/\D/g, "").replace(/^0/, "62")}`} target="_blank" rel="noreferrer">Chat pembeli</a>}
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
 

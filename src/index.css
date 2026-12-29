@@ -366,3 +366,13 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .legal-modal h4 { margin: 16px 0 4px; font-size: 15px; }
 .legal-modal p { color: #3d372c; line-height: 1.65; margin: 0; font-size: 14px; }
 @media (max-width: 820px) { .cart-layout { grid-template-columns: 1fr; } }
+
+/* ═══════════ PENGATURAN TOKO & KELOLA PESANAN ═══════════ */
+.settings-grid { margin-bottom: 22px; }
+.payment-info { background: var(--paper-2); border: 2px dashed var(--ink); border-radius: 14px; padding: 12px 16px; margin: 12px auto; max-width: 520px; text-align: left; }
+.payment-info pre { white-space: pre-wrap; font-family: inherit; font-size: 13.5px; margin: 6px 0 0; line-height: 1.6; }
+.order-row { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: var(--paper); }
+.order-row-head { display: flex; justify-content: space-between; font-size: 15px; }
+.order-row small { color: var(--ink-soft); display: block; margin: 3px 0 8px; }
+.order-row-foot { display: flex; gap: 8px; align-items: center; }
+.order-row-foot select { border: 2px solid var(--ink); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-family: inherit; background: #fff; text-transform: capitalize; }

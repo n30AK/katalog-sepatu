@@ -9,3 +9,4 @@ android/app/build/
 android/local.properties
 # file hasil pencarian gambar mentah (sudah dipindah ke public/images)
 image-search/
+*.apk

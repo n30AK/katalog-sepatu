@@ -60,3 +60,19 @@ export async function insertOrder(row) {
   const { error } = await supabase.from("orders").insert([row]);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/** Ambil daftar pesanan (untuk panel kelola admin). */
+export async function fetchOrders() {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(50);
+    if (error) throw error;
+    return data || [];
+  } catch (e) { console.warn("[SEPATUKITA] fetchOrders gagal:", e.message); return null; }
+}
+
+export async function updateOrderStatus(id, status) {
+  if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
+  const { error } = await supabase.from("orders").update({ status }).eq("id", id);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
