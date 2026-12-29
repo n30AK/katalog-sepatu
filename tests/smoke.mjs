@@ -172,5 +172,15 @@ ok(!app.includes("File Supabase:") && !app.includes("Cara kerja data"), "panel s
 ok(!app.includes("youtube.com/results?search_query="), "video tidak lagi diarahkan ke pencarian YouTube");
 ok(app.includes("Drive Aplikasi — Foto & Video Produk"), "video produk bersumber dari Drive Aplikasi");
 
+
+console.log("== AI Studio Android (Gemini di APK) ==");
+{
+  const kt = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt", "utf8");
+  ok(kt.includes("AiStudioScreen"), "tab AI Studio ada di Android");
+  ok(kt.includes("generativelanguage.googleapis.com"), "Android terhubung ke Gemini");
+  ok(kt.includes("gemini_key"), "kunci Gemini tersimpan di perangkat (APK)");
+  ok(!kt.includes("supabase/schema.sql"), "teks dapur schema hilang dari APK");
+}
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

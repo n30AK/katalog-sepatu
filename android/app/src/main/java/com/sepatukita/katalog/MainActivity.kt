@@ -43,6 +43,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import android.content.ContentValues
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -484,6 +498,9 @@ private fun SepatuApp() {
                             }
                         }
                     }
+                    4 -> { // ───── AI STUDIO ─────
+                        AiStudioScreen(prefs)
+                    }
                     3 -> { // ───── TENTANG ─────
                         Text("Tentang SEPATUKITA", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 30.sp)
                         Spacer(Modifier.height(10.dp))
@@ -493,16 +510,16 @@ private fun SepatuApp() {
                                 InfoRow("Jumlah produk", "${products.size} sepatu")
                                 InfoRow("Jumlah merk", "${brandNames.size} merk")
                                 InfoRow("Video review", "${products.count { it.videoUrl.isNotBlank() }} produk")
-                                InfoRow("Database", "Supabase (PostgreSQL + Storage)")
+                                InfoRow("Pengiriman", "Ke seluruh Indonesia")
                                 InfoRow("Versi aplikasi", "1.0.0 · Edisi №29")
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("Cara mengelola katalog", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Text("Belanja & bantuan", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                         Text(
-                            "1) Jalankan supabase/schema.sql sekali di SQL Editor project Supabase Anda.\n" +
-                            "2) Isi SUPABASE_URL & SUPABASE_ANON_KEY di android/local.properties (lihat local.properties.example).\n" +
-                            "3) Build ulang aplikasi — katalog langsung membaca data live. Ganti foto, harga, atau link video di Supabase, aplikasi ikut berubah tanpa update.",
+                            "Semua produk dilengkapi foto, harga Rupiah, dan video review yang bisa langsung diputar.\n" +
+                            "Tekan ♥ pada produk untuk menyimpannya ke favorit.\n" +
+                            "Butuh bantuan memilih ukuran atau memesan? Sapa kami lewat WhatsApp dari halaman produk — kami siap membantu.",
                             color = InkSoft, lineHeight = 22.sp, fontSize = 14.sp,
                         )
                         Spacer(Modifier.height(16.dp))
@@ -518,7 +535,7 @@ private fun SepatuApp() {
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("Foto: katalog merk & marketplace · Video: YouTube.", color = InkSoft, fontSize = 12.sp)
+                        Text("Belanja sepatu favoritmu dengan aman dan nyaman — pengiriman ke seluruh Indonesia.", color = InkSoft, fontSize = 12.sp)
                     }
                     else -> { // ───── BERANDA ─────
                         // Hero / sampul majalah
@@ -688,7 +705,7 @@ private fun SepatuApp() {
 
             // ── Navigasi bawah ala Android ──
             NavigationBar(containerColor = Ink) {
-                val items = listOf(Triple(0, "🏠", "Beranda"), Triple(1, "⌕", "Cari"), Triple(2, "♥", "Favorit"), Triple(3, "ℹ", "Tentang"))
+                val items = listOf(Triple(0, "🏠", "Beranda"), Triple(1, "⌕", "Cari"), Triple(2, "♥", "Favorit"), Triple(3, "ℹ", "Tentang"), Triple(4, "🤖", "AI Studio"))
                 items.forEach { (idx, icon, label) ->
                     NavigationBarItem(
                         selected = tab == idx,
@@ -756,6 +773,201 @@ private fun parseColorSafe(hex: String): Color = try {
 } catch (e: Exception) { Ink }
 
 // ── Layar Detail Produk + Video ──────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// 🤖 AI STUDIO (Android): kunci Gemini sendiri + buat gambar etalase baru dari
+// foto upload dengan AI Gemini. Produk diminta tetap persis sama; hanya
+// adegan/latar yang baru. Kunci tersimpan hanya di perangkat (SharedPreferences).
+// ─────────────────────────────────────────────────────────────────────────────
+
+private fun decodeScaledImage(ctx: Context, uri: Uri): Bitmap? {
+    return try {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        var sample = 1
+        while (opts.outWidth / (sample * 2) >= 1024 || opts.outHeight / (sample * 2) >= 1024) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) }
+    } catch (e: Exception) { null }
+}
+
+private fun geminiEditImage(key: String, b64: String, mime: String, prompt: String): Bitmap {
+    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + Uri.encode(key))
+    val conn = url.openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"
+    conn.doOutput = true
+    conn.connectTimeout = 30000
+    conn.readTimeout = 120000
+    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+    val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+        .put(JSONObject().put("text", prompt))
+        .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64))))))
+    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+    val code = conn.responseCode
+    val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+    conn.disconnect()
+    if (code !in 200..299) throw IllegalStateException("Gemini HTTP $code")
+    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+    for (i in 0 until parts.length()) {
+        val p = parts.getJSONObject(i)
+        val inline = when {
+            p.has("inlineData") -> p.getJSONObject("inlineData")
+            p.has("inline_data") -> p.getJSONObject("inline_data")
+            else -> null
+        }
+        val d = inline?.optString("data") ?: ""
+        if (d.isNotEmpty()) {
+            val bytes = Base64.decode(d, Base64.DEFAULT)
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (bmp != null) return bmp
+        }
+    }
+    throw IllegalStateException("Balasan Gemini tidak berisi gambar")
+}
+
+private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {
+    return try {
+        val name = "sepatukita-" + System.currentTimeMillis() + ".jpg"
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SEPATUKITA")
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+            ctx.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } ?: return false
+            true
+        } else {
+            val dir = File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "SEPATUKITA")
+            dir.mkdirs()
+            FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        }
+    } catch (e: Exception) { false }
+}
+
+@Composable
+private fun AiStudioScreen(prefs: SharedPreferences) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf(prefs.getString("gemini_key", "") ?: "") }
+    var style by remember { mutableStateOf("Studio Catalog") }
+    var srcBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var srcB64 by remember { mutableStateOf("") }
+    var srcMime by remember { mutableStateOf("image/jpeg") }
+    var outBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    val scenes = mapOf(
+        "Studio Catalog" to "clean seamless studio background, soft shadow, centered product photography",
+        "Street Editorial" to "worn by a young model with street style outfit, urban city background, natural light, editorial magazine photo",
+        "Lifestyle Action" to "dynamic action shot on a city street, vibrant colors, motion energy",
+        "Marketplace White" to "pure white background, e-commerce marketplace product photo, sharp focus, no props",
+    )
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            status = "Membaca foto…"
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) { decodeScaledImage(ctx, uri) }
+                if (bmp != null) {
+                    val baos = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+                    srcBitmap = bmp
+                    srcB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    srcMime = "image/jpeg"
+                    outBitmap = null
+                    status = "Foto terpilih ✓ — sekarang buat gambar etalasenya"
+                } else status = "Gagal membaca foto, coba gambar lain"
+            }
+        }
+    }
+    Text("🤖 AI Studio", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 28.sp)
+    Text("Buat gambar etalase baru dari foto produk dengan AI Gemini — produknya tetap sama persis, hanya adegan & latarnya yang baru.", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(Modifier.height(14.dp))
+    Card(shape = RoundedCornerShape(18.dp), border = BorderStroke(2.5.dp, Ink), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Kunci AI Gemini", fontWeight = FontWeight.Black, fontSize = 17.sp)
+            OutlinedTextField(
+                value = key, onValueChange = { key = it }, singleLine = true,
+                placeholder = { Text("AIza… — gratis dari Google AI Studio") },
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Dapatkan gratis di aistudio.google.com → “Get API key”. Kunci tersimpan hanya di perangkat ini.", color = InkSoft, fontSize = 12.sp, lineHeight = 17.sp)
+            Button(
+                onClick = { prefs.edit().putString("gemini_key", key.trim()).apply(); status = "✓ Kunci Gemini tersimpan di perangkat ini" },
+                colors = ButtonDefaults.buttonColors(containerColor = Ink),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Simpan Kunci", fontWeight = FontWeight.Bold) }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Card(shape = RoundedCornerShape(18.dp), border = BorderStroke(2.5.dp, Ink), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Foto Produk", fontWeight = FontWeight.Black, fontSize = 17.sp)
+            OutlinedButton(onClick = { picker.launch("image/*") }, shape = RoundedCornerShape(12.dp)) {
+                Text("📸 Pilih Foto dari Galeri", fontWeight = FontWeight.Bold, color = Ink)
+            }
+            srcBitmap?.let { bmp ->
+                Image(bmp.asImageBitmap(), contentDescription = "Foto produk", modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+            }
+            Text("Gaya gambar", fontWeight = FontWeight.Black, fontSize = 14.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                scenes.keys.forEach { sk -> ChipPill(sk, style == sk) { style = sk } }
+            }
+            Button(
+                onClick = {
+                    val k = key.trim()
+                    if (k.isEmpty()) { status = "Isi kunci Gemini dulu ya (gratis di aistudio.google.com)"; return@Button }
+                    if (srcB64.isEmpty()) { status = "Pilih foto produk dulu ya 📸"; return@Button }
+                    busy = true
+                    status = "🤖 AI Gemini sedang membuat gambar etalase baru dari foto Anda…"
+                    val sceneText = scenes[style] ?: scenes["Studio Catalog"] ?: ""
+                    val prompt = "Take this exact shoe product photo and create a NEW professional etalase (catalog) image from it. The product must stay 100% identical: same shape, colors, materials, logo, text, stitching and every detail — do not redesign, beautify or alter the product in any way. Only change the background and presentation: $sceneText. Centered composition, soft natural floor shadow, advertising quality."
+                    val b64 = srcB64; val mime = srcMime
+                    scope.launch {
+                        try {
+                            val bmp = withContext(Dispatchers.IO) { geminiEditImage(k, b64, mime, prompt) }
+                            outBitmap = bmp
+                            status = "📸 Gambar etalase baru selesai — periksa baik-baik: produk harus tetap sama persis dengan foto asli sebelum dipakai"
+                        } catch (e: Exception) {
+                            status = "⚠️ Gagal membuat gambar: ${e.message}"
+                        }
+                        busy = false
+                    }
+                },
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Sedang membuat…", fontWeight = FontWeight.Bold)
+                } else Text("🏪 Buat Gambar Etalase dari Foto Ini", fontWeight = FontWeight.Bold)
+            }
+            if (status.isNotBlank()) Text(status, color = InkSoft, fontSize = 13.sp, lineHeight = 19.sp)
+            outBitmap?.let { bmp ->
+                Image(bmp.asImageBitmap(), contentDescription = "Hasil gambar etalase AI", modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { saveBitmapToGallery(ctx, bmp) }
+                            status = if (ok) "✓ Tersimpan ke galeri (Pictures/SEPATUKITA)" else "⚠️ Gagal menyimpan ke galeri"
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Ink),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("💾 Simpan Hasil ke Galeri", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Text("Tanpa kunci / tanpa internet, buat gambar etalase lewat aplikasi web SEPATUKITA (tab Kelola → AI Studio).", color = InkSoft, fontSize = 12.sp)
+}
+
 @Composable
 private fun DetailScreen(
     p: Product,
