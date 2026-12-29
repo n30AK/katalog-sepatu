@@ -206,5 +206,20 @@ console.log("== Agen Prompt ==");
   ok(p1 !== p2, "prompt berbeda per gaya gambar");
 }
 
+const kt2 = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt", "utf8");
+
+console.log("== Tingkat perubahan & pemeriksa latar ==");
+ok(app.includes("backgroundSignature"), "web memeriksa apakah latar berubah");
+ok(app.includes("genStrength"), "tingkat perubahan ada di web");
+ok(kt2.includes("bgSignature"), "APK memeriksa apakah latar berubah");
+ok(kt2.includes("Studio Baru Total"), "tingkat Studio Baru Total ada di APK");
+{
+  const { buildImagePrompt } = await import("../src/promptAgent.js");
+  const pc = buildImagePrompt({ name: "Samba" }, { style: "Studio Catalog", strength: "cinematic" });
+  const ps = buildImagePrompt({ name: "Samba" }, { style: "Studio Catalog", strength: "subtle" });
+  ok(pc.includes("COMPLETELY REPLACE"), "tingkat sinematik memerintahkan ganti latar total");
+  ok(!ps.includes("COMPLETELY REPLACE"), "tingkat latar rapi tidak memaksa ganti total");
+}
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

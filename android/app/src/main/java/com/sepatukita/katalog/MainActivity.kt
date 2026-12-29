@@ -882,16 +882,37 @@ private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {
     } catch (e: Exception) { false }
 }
 
-private fun buildImagePrompt(productName: String, scene: String): String {
+private fun buildImagePrompt(productName: String, scene: String, strength: String = "studio"): String {
     val identity = productName.trim().ifBlank { "the shoe in the reference photo" }
+    val level = when (strength) {
+        "subtle" -> "Keep the scene very close to the original photograph; only tidy and clean up the background slightly. Change as little as possible."
+        "cinematic" -> "COMPLETELY REPLACE the background and re-light the whole scene dramatically: a brand-new cinematic environment with depth, atmosphere, a visible floor/horizon and softly blurred surroundings; the original background must not remain visible anywhere. The result must clearly look like a different, high-end photo shoot of exactly the same product."
+        else -> "COMPLETELY REPLACE the background — the original background must not remain visible anywhere. Build a brand-new studio scene from scratch around the unchanged product, with a visible floor surface, a horizon line and softly blurred environmental depth behind the product. The result must clearly look like a different photo shoot of exactly the same product."
+    }
     return "Create a NEW professional etalase (catalog) product photograph of $identity, using the uploaded reference photo as the exact product.\n" +
         "PRESERVE THE PRODUCT EXACTLY: identical shape, silhouette, proportions, colors, materials, logo, printed text, stitching, sole pattern and every small detail. It must be the same physical shoe photographed again — not redrawn, not redesigned, not beautified, not recolored.\n" +
         "MATCH THE REFERENCE PHOTO: keep the same camera angle, shooting distance, perspective and lens feel as the uploaded photo so the product proportions stay natural and unchanged.\n" +
+        "TRANSFORMATION LEVEL: $level\n" +
         "NEW SCENE (background and presentation only): $scene.\n" +
         "LIGHTING: soft diffused studio lighting, overall mood soft and even, true-to-life colors.\n" +
         "COMPOSITION: square 1:1 frame, product centered and filling about 80% of the frame, fully visible with a comfortable margin, one soft natural contact shadow under the sole.\n" +
         "QUALITY: photorealistic professional product photography, tack-sharp focus on the product, true colors, high-resolution advertising quality.\n" +
         "DO NOT: change the product design, colors or proportions; add, remove or invent parts, logos or text; add extra shoes, people, props, packaging or watermarks; no illustration, cartoon or CGI look; never blur the product."
+}
+
+private fun bgSignature(bmp: Bitmap): List<IntArray>? {
+    return try {
+        val small = Bitmap.createScaledBitmap(bmp, 48, 48, true)
+        val corners = listOf(0 to 0, 42 to 0, 0 to 42, 42 to 42)
+        corners.map { (x0, y0) ->
+            var r = 0; var g = 0; var b = 0; var n = 0
+            for (yy in y0 until y0 + 6) for (xx in x0 until x0 + 6) {
+                val px = small.getPixel(xx, yy)
+                r += android.graphics.Color.red(px); g += android.graphics.Color.green(px); b += android.graphics.Color.blue(px); n++
+            }
+            intArrayOf(r / n, g / n, b / n)
+        }
+    } catch (e: Exception) { null }
 }
 
 @Composable
@@ -901,6 +922,7 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
     var key by remember { mutableStateOf(prefs.getString("gemini_key", "") ?: "") }
     var style by remember { mutableStateOf("Studio Catalog") }
     var productName by remember { mutableStateOf("") }
+    var strength by remember { mutableStateOf("studio") }
     var srcBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var srcB64 by remember { mutableStateOf("") }
     var srcMime by remember { mutableStateOf("image/jpeg") }
@@ -989,7 +1011,12 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("Prompt yang dipakai AI Studio:\n" + buildImagePrompt(productName, scenes[style] ?: ""), color = InkSoft, fontSize = 11.sp, lineHeight = 16.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("subtle" to "🌫️ Latar Rapi", "studio" to "🏪 Studio Baru Total", "cinematic" to "🎬 Sinematik Penuh").forEach { (v, l) ->
+                    ChipPill(l, strength == v) { strength = v }
+                }
+            }
+            Text("Prompt yang dipakai AI Studio:\n" + buildImagePrompt(productName, scenes[style] ?: "", strength), color = InkSoft, fontSize = 11.sp, lineHeight = 16.sp)
             Button(
                 onClick = {
                     val k = key.trim()
@@ -997,11 +1024,26 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
                     if (srcB64.isEmpty()) { status = "Pilih foto produk dulu ya 📸"; return@Button }
                     busy = true
                     status = "🤖 AI Gemini sedang membuat gambar etalase baru dari foto Anda…"
-                    val prompt = buildImagePrompt(productName, scenes[style] ?: scenes["Studio Catalog"] ?: "")
+                    val prompt = buildImagePrompt(productName, scenes[style] ?: scenes["Studio Catalog"] ?: "", strength)
                     val b64 = srcB64; val mime = srcMime
+                    val srcBmp = srcBitmap
                     scope.launch {
                         try {
-                            val bmp = withContext(Dispatchers.IO) { geminiEditImage(k, b64, mime, prompt) }
+                            var bmp = withContext(Dispatchers.IO) { geminiEditImage(k, b64, mime, prompt) }
+                            try {
+                                val before = withContext(Dispatchers.IO) { srcBmp?.let { bgSignature(it) } }
+                                val after = withContext(Dispatchers.IO) { bgSignature(bmp) }
+                                val sameBg = before != null && after != null && before.indices.all { idx ->
+                                    val a = before[idx]; val b = after[idx]
+                                    val dr = (a[0] - b[0]).toDouble(); val dg = (a[1] - b[1]).toDouble(); val db = (a[2] - b[2]).toDouble()
+                                    kotlin.math.sqrt(dr * dr + dg * dg + db * db) < 26.0
+                                }
+                                if (sameBg) {
+                                    status = "🔍 Latar hasil AI masih mirip foto asli — diulang dengan perintah ganti latar total…"
+                                    val stronger = prompt + "\nCRITICAL: The previous attempt kept the original background. This time you MUST completely replace the entire background with a brand-new scene; no part of the original backdrop, wall or floor may remain visible. Keep only the product itself pixel-faithful."
+                                    bmp = withContext(Dispatchers.IO) { geminiEditImage(k, b64, mime, stronger) }
+                                }
+                            } catch (e2: Exception) { }
                             outBitmap = bmp
                             status = "📸 Gambar etalase baru selesai — periksa baik-baik: produk harus tetap sama persis dengan foto asli sebelum dipakai"
                         } catch (e: Exception) {

@@ -27,6 +27,12 @@ const SCENES = {
   },
 };
 
+const STRENGTHS = {
+  subtle: "Keep the scene very close to the original photograph; only tidy and clean up the background slightly. Change as little as possible.",
+  studio: "COMPLETELY REPLACE the background — the original background must not remain visible anywhere. Build a brand-new studio scene from scratch around the unchanged product, with a visible floor surface, a horizon line and softly blurred environmental depth behind the product. The result must clearly look like a different photo shoot of exactly the same product.",
+  cinematic: "COMPLETELY REPLACE the background and re-light the whole scene dramatically: a brand-new cinematic environment with depth, atmosphere, a visible floor/horizon and softly blurred surroundings; the original background must not remain visible anywhere. The result must clearly look like a different, high-end photo shoot of exactly the same product.",
+};
+
 const LIGHT_VARIANTS = [
   "soft and even",
   "soft and directional",
@@ -47,10 +53,12 @@ export function buildImagePrompt(product = {}, opts = {}) {
     product.category ? `category: ${product.category}` : "",
   ].filter(Boolean).join(", ");
   const lightMood = pick(LIGHT_VARIANTS, seed);
+  const strength = STRENGTHS[opts.strength] || STRENGTHS.studio;
   return [
     `Create a NEW professional etalase (catalog) product photograph of ${identity}${details ? ` (${details})` : ""}, using the uploaded reference photo as the exact product.`,
     `PRESERVE THE PRODUCT EXACTLY: identical shape, silhouette, proportions, colors, materials, logo, printed text, stitching, sole pattern and every small detail. It must be the same physical shoe photographed again — not redrawn, not redesigned, not beautified, not recolored.`,
     `MATCH THE REFERENCE PHOTO: keep the same camera angle, shooting distance, perspective and lens feel as the uploaded photo so the product's proportions stay natural and unchanged.`,
+    `TRANSFORMATION LEVEL: ${strength}`,
     `NEW SCENE (background and presentation only): ${sc.scene}.`,
     `LIGHTING: ${sc.lighting}; overall mood ${lightMood}.`,
     `COMPOSITION: square 1:1 frame, product centered and filling about 80% of the frame, fully visible with a comfortable margin, ${sc.shadow}.`,
@@ -59,4 +67,4 @@ export function buildImagePrompt(product = {}, opts = {}) {
   ].join("\n");
 }
 
-export { SCENES as SCENE_RECIPES };
+export { SCENES as SCENE_RECIPES, STRENGTHS as PROMPT_STRENGTHS };

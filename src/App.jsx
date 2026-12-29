@@ -1025,6 +1025,7 @@ export default function App() {
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
     const [genImg, setGenImg] = useState("");
     const [genPrompt, setGenPrompt] = useState("");
+    const [genStrength, setGenStrength] = useState("studio");
     const uploadedFileRef = useRef(null);
     const [genBusy, setGenBusy] = useState(false);
     const [cfgForm, setCfgForm] = useState(() => ({ ...config }));
@@ -1644,19 +1645,48 @@ export default function App() {
       }
     };
 
+    const backgroundSignature = (src) => new Promise((resolve) => {
+      const im = new Image();
+      if (!src.startsWith("data:")) im.crossOrigin = "anonymous";
+      im.onload = () => {
+        try {
+          const c = document.createElement("canvas"); c.width = c.height = 48;
+          const x = c.getContext("2d", { willReadFrequently: true });
+          x.drawImage(im, 0, 0, 48, 48);
+          const d = x.getImageData(0, 0, 48, 48).data;
+          const block = (x0, y0) => { let r = 0, g = 0, b = 0, n = 0; for (let yy = y0; yy < y0 + 6; yy++) for (let xx = x0; xx < x0 + 6; xx++) { const i = (yy * 48 + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return [r / n, g / n, b / n]; };
+          resolve([block(0, 0), block(42, 0), block(0, 42), block(42, 42)]);
+        } catch { resolve(null); }
+      };
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
       const editPrompt = genPrompt.trim() || buildImagePrompt(
         { name: f.name, brand: brandOf(f), category: f.category, colorway: f.colorway, material: f.material },
-        { style: genStyle, seed }
+        { style: genStyle, seed, strength: genStrength }
       );
       if (uploaded) {
         setGenBusy(true);
         if (config.geminiKey) {
           logAgent("img", "🤖 Agen Gambar AI (Gemini) membuat gambar etalase BARU dari foto Anda — produk diminta tetap persis sama, hanya adegan & latarnya yang baru…");
           try {
-            const out = await geminiEditImage(uploaded, editPrompt, config.geminiKey);
+            let out = await geminiEditImage(uploaded, editPrompt, config.geminiKey);
+            try {
+              const before = await backgroundSignature(uploaded);
+              const after = await backgroundSignature(out);
+              const sameBg = before && after && before.every((c, i) => Math.hypot(c[0] - after[i][0], c[1] - after[i][1], c[2] - after[i][2]) < 26);
+              if (sameBg) {
+                logAgent("img", "🔍 Hasil AI latarnya masih mirip foto asli — diulang sekali dengan perintah ganti latar total…");
+                const stronger = editPrompt + "\nCRITICAL: The previous attempt kept the original background. This time you MUST completely replace the entire background with a brand-new scene; no part of the original backdrop, wall or floor may remain visible. Keep only the product itself pixel-faithful.";
+                out = await geminiEditImage(uploaded, stronger, config.geminiKey);
+                logAgent("img", "🔍 Percobaan kedua selesai — bandingkan latar barunya dengan foto asli");
+              } else {
+                logAgent("img", "🔍 Hasil dicek: latar berhasil berubah ✓");
+              }
+            } catch {}
             setGenImg(out);
             logAgent("img", "📸 Gambar etalase baru dari AI selesai — periksa baik-baik hasil produknya, lalu klik “Pakai Gambar Ini” bila tetap sama persis");
             return out;
@@ -1959,13 +1989,19 @@ export default function App() {
                 </select></label>
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
               </div>
+              <div className="ai-row" style={{ alignItems: "center" }}>
+                <span className="chip-label">Perubahan latar:</span>
+                {[["subtle", "🌫️ Latar Rapi"], ["studio", "🏪 Studio Baru Total"], ["cinematic", "🎬 Sinematik Penuh"]].map(([v, l]) => (
+                  <button key={v} type="button" className={`chip small-chip ${genStrength === v ? "on" : ""}`} onClick={() => setGenStrength(v)}>{l}</button>
+                ))}
+              </div>
               <label>✍️ Prompt gambar <small style={{ color: "var(--ink-soft)" }}>(kosong = Agen Prompt menyusun otomatis dari data produk & gaya)</small>
                 <textarea className="gen-prompt" rows="5" value={genPrompt} onChange={(e) => setGenPrompt(e.target.value)}
-                  placeholder={buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: genSeed })} />
+                  placeholder={buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: genSeed, strength: genStrength })} />
               </label>
               <div className="ai-row">
                 <button type="button" className="chip small-chip" onClick={() => { setGenPrompt(buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: genSeed })); showToast("✍️ Prompt dibuat dari data produk — ubah seperlunya lalu Generate"); }}>✨ Buatkan Prompt dari Produk</button>
-                <button type="button" className="chip small-chip" onClick={() => { const sd = Math.floor(Math.random() * 99999); setGenSeed(sd); setGenPrompt(buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: sd })); }}>🎲 Prompt Acak</button>
+                <button type="button" className="chip small-chip" onClick={() => { const sd = Math.floor(Math.random() * 99999); setGenSeed(sd); setGenPrompt(buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: sd, strength: genStrength })); }}>🎲 Prompt Acak</button>
               </div>
               <div className="ai-row">
                 <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar"}</button>
