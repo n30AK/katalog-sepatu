@@ -132,10 +132,23 @@ export default function App() {
   const [config, setConfig] = useState(() => {
     const saved = { ...ls.get("sk-config", {}) };
     // bersihkan nama usaha lama yang tersimpan di perangkat
-    const banned = new RegExp(["Mojo", "kerto"].join(""), "gi");
-    const cleanText = (v) => typeof v === "string" ? v.replace(banned, "").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim() : v;
+    const bannedCity = new RegExp(["Mojo", "kerto"].join(""), "gi");
+    const bannedRegion = new RegExp(["Jawa", "\\s+", "Timur"].join(""), "gi");
+    const cleanText = (v) => typeof v !== "string" ? v : v
+      .replace(bannedCity, "")
+      .replace(bannedRegion, "")
+      .replace(/\s+,/g, ",")
+      .replace(/,\s*,/g, ",")
+      .replace(/\s+[—–-]\s*,/g, " —")
+      .replace(/,\s*[—–-]/g, " —")
+      .replace(/([—–-])\s*\1+/g, "$1")
+      .replace(/([—–·])\s*,/g, "$1")
+      .replace(/,\s*([—–·])/g, "$1")
+      .replace(/[\s,—–·-]+$/g, "")
+      .replace(/^[\s,—–·-]+/g, "")
+      .replace(/\s{2,}/g, " ").trim();
     ["business", "contactPerson", "email", "hours", "paymentInfo"].forEach((key) => { if (saved[key]) saved[key] = cleanText(saved[key]); });
-    if (saved.business) saved.business = saved.business.replace(/^[\s—·,-]+/, "").replace(/[\s—·,-]+$/, "");
+    if (saved.business && saved.business.length < 3) delete saved.business;
     return { wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...saved };
   });
   useEffect(() => ls.set("sk-config", config), [config]);

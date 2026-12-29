@@ -105,6 +105,7 @@ ok(app.includes("groupByStyle") && app.includes("shelf-group"), "etalase dikelom
 const bannedCity = ["Mojo", "kerto, Jawa", " Timur"].join("");
 ok(!app.includes(bannedCity) && app.includes("Katalog sepatu digital untuk semua gaya"), "hero diperbarui & footer bersih");
 ok(!readAll.includes(bannedCity), "seluruh repo bersih dari nama kota terlarang");
+ok(app.includes("bannedRegion"), "pembersih config lama ikut menghapus nama provinsi");
 ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema");
 {
   ok(classifyStyle({ name: "Sepatu Lari Pagi", category: "Running" })[0].slug === "running", "style: kata lari -> running");
