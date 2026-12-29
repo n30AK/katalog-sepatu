@@ -45,8 +45,10 @@ ok(aj.products.every(p => p.video_url.includes("youtube.com/watch?v=")), "assets
 ok(fs.existsSync("android/gradle/wrapper/gradle-wrapper.jar"), "gradle-wrapper.jar ada");
 ok(fs.existsSync("android/gradlew") && fs.existsSync("android/gradlew.bat"), "script gradlew ada");
 const kt = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt", "utf8");
-ok(kt.includes("startVoiceSearch"), "Android: pencarian suara ada");
-ok(kt.includes("etalasePreview"), "Android: seksi etalase ada");
+ok(kt.includes("WebView"), "APK: WebView menampilkan situs yang sama");
+ok(kt.includes("n30ak.github.io/katalog-sepatu"), "APK: memuat situs SEPATUKITA live");
+ok(kt.includes("onShowFileChooser"), "APK: upload foto/video dari WebView berfungsi");
+ok(kt.includes("useWideViewPort"), "APK: tampilan adaptif mengikuti lebar layar");
 ok(!kt.includes("TODO(") && !kt.includes("belum selesai"), "Android: tidak ada TODO tertinggal");
 ok(fs.existsSync(".github/workflows/build-apk.yml"), "GitHub Actions build APK ada");
 
@@ -181,14 +183,10 @@ ok(app.includes("Drive Aplikasi — Foto & Video Produk"), "video produk bersumb
 console.log("== AI Studio Android (Gemini di APK) ==");
 {
   const kt = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt", "utf8");
-  ok(kt.includes("AiStudioScreen"), "tab AI Studio ada di Android");
-  ok(kt.includes("generativelanguage.googleapis.com"), "Android terhubung ke Gemini");
-  ok(kt.includes("gemini_key"), "kunci Gemini tersimpan di perangkat (APK)");
-ok(kt.includes("responseModalities"), "APK meminta balasan gambar secara eksplisit");
-ok(kt.includes("testGeminiKey"), "tombol Tes Kunci Gemini di APK ada");
-ok(kt.includes("gemini-nano-banana-3") && kt.includes("gemini-3.5-flash-lite"), "rantai model Nano Banana & teks baru di APK");
-ok(kt.includes("buildImagePrompt"), "Agen Prompt dipakai generator APK");
-ok(kt.includes("PRESERVE THE PRODUCT EXACTLY"), "prompt APK memuat aturan pertahankan produk");
+  ok(kt.includes("BuildConfig.GEMINI_API_KEY"), "kunci Gemini bawaan dari build APK");
+  ok(kt.includes("sk-config"), "kunci disuntikkan ke penyimpanan web sekali");
+  ok(fs.readFileSync("android/app/build.gradle.kts", "utf8").includes("GEMINI_API_KEY"), "gradle membaca kunci Gemini dari env/local.properties");
+  ok(fs.readFileSync(".github/workflows/build-apk.yml", "utf8").includes("secrets.GEMINI_API_KEY"), "workflow menyuntikkan secret GEMINI_API_KEY");
   ok(!kt.includes("supabase/schema.sql"), "teks dapur schema hilang dari APK");
 }
 
@@ -211,8 +209,8 @@ const kt2 = fs.readFileSync("android/app/src/main/java/com/sepatukita/katalog/Ma
 console.log("== Tingkat perubahan & pemeriksa latar ==");
 ok(app.includes("backgroundSignature"), "web memeriksa apakah latar berubah");
 ok(app.includes("genStrength"), "tingkat perubahan ada di web");
-ok(kt2.includes("bgSignature"), "APK memeriksa apakah latar berubah");
-ok(kt2.includes("Studio Baru Total"), "tingkat Studio Baru Total ada di APK");
+ok(kt2.includes("injectBuiltInGeminiKey"), "APK menyuntikkan kunci Gemini bawaan");
+ok(kt2.includes("loadWithOverviewMode"), "APK adaptif mengikuti lebar layar gadget");
 {
   const { buildImagePrompt } = await import("../src/promptAgent.js");
   const pc = buildImagePrompt({ name: "Samba" }, { style: "Studio Catalog", strength: "cinematic" });
@@ -226,7 +224,7 @@ console.log("== Perbaikan akar masalah generator ==");
 ok(app.includes("status !== 404 && e.status !== 403"), "web: rantai model lanjut saat model pertama ditolak (403)");
 ok(app.includes("belum tersimpan"), "web: kunci yang baru diketik langsung dipakai");
 ok(app.includes("tetap mempertahankan latar asli"), "web: beralih otomatis bila AI tak mengubah latar");
-ok(kt2.includes("code == 403"), "APK: rantai model lanjut saat model pertama ditolak (403)");
+ok(kt2.includes("sk-gemini-injected"), "APK: suntik kunci hanya sekali (tanpa loop reload)");
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

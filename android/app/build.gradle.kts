@@ -14,6 +14,10 @@ val localProps = Properties().apply {
 }
 val supabaseUrl = localProps.getProperty("SUPABASE_URL", "https://psqoiotvsjdcrehqnnox.supabase.co")
 val supabaseAnonKey = localProps.getProperty("SUPABASE_ANON_KEY", "")
+// Kunci Gemini bawaan APK: dari env CI (secret GEMINI_API_KEY) atau local.properties.
+// Dikosongkan = aplikasi tetap jalan penuh tanpa kunci (generator memakai latar studio otomatis).
+val geminiKey = (System.getenv("GEMINI_API_KEY") ?: localProps.getProperty("GEMINI_API_KEY", ""))
+    .replace(Regex("[^A-Za-z0-9_\\-]"), "")
 
 android {
     namespace = "com.sepatukita.katalog"
@@ -23,11 +27,12 @@ android {
         applicationId = "com.sepatukita.katalog"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
     }
 
     buildTypes {

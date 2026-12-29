@@ -37,6 +37,8 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Build Debug APK (bisa langsung di-install / sideload)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         working-directory: android
         run: |
           chmod +x gradlew
