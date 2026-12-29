@@ -1563,6 +1563,23 @@ export default function App() {
     // 🤖 AI sungguhan (Gemini): membuat gambar etalase BARU dari foto upload dengan
     // instruksi eksplisit mempertahankan produk persis sama. Butuh kunci gratis
     // dari Google AI Studio (diisi di Pengaturan Toko, tersimpan hanya di perangkat).
+    const geminiPost = async (model, key, body) => {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body),
+      });
+      const textBody = await res.text();
+      let json = null;
+      try { json = JSON.parse(textBody); } catch {}
+      if (!res.ok) {
+        const msg = json?.error?.message || textBody.slice(0, 180);
+        const err = new Error(`Gemini HTTP ${res.status}: ${msg}`);
+        err.status = res.status;
+        throw err;
+      }
+      return json;
+    };
     const geminiEditImage = async (src, prompt, key) => {
       let dataUrl = src;
       if (!src.startsWith("data:")) {
@@ -1572,20 +1589,49 @@ export default function App() {
       const mime = (String(dataUrl).match(/^data:([^;]+);/) || [])[1] || "image/jpeg";
       const b64 = String(dataUrl).split(",")[1];
       if (!b64) throw new Error("foto tidak terbaca");
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(key)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }] }),
-      });
-      if (!res.ok) throw new Error("Gemini HTTP " + res.status);
-      const json = await res.json();
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      const part = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
-      const d = part?.inlineData?.data || part?.inline_data?.data;
-      if (!d) throw new Error("Gemini tidak mengembalikan gambar");
-      const m = part.inlineData?.mimeType || part.inline_data?.mime_type || "image/png";
-      return `data:${m};base64,${d}`;
+      const models = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation"];
+      let lastErr = null;
+      for (const model of models) {
+        try {
+          const json = await geminiPost(model, key, {
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }],
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+          });
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          const part = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
+          if (part) {
+            const d = part.inlineData?.data || part.inline_data?.data;
+            const m = part.inlineData?.mimeType || part.inline_data?.mime_type || "image/png";
+            return `data:${m};base64,${d}`;
+          }
+          const txt = parts.map((p) => p.text || "").join(" ").trim();
+          throw new Error(txt ? "AI hanya menjawab teks: " + txt.slice(0, 160) : "Balasan AI tidak berisi gambar — coba lagi");
+        } catch (e) {
+          lastErr = e;
+          if (e.status !== 404) throw e;
+        }
+      }
+      throw lastErr || new Error("Semua model gambar Gemini gagal");
     };
+    const testGeminiKey = async (key) => {
+      const json = await geminiPost("gemini-2.5-flash", key, { contents: [{ parts: [{ text: "Reply only: OK" }] }] });
+      const txt = (json?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      return txt || "(balasan kosong)";
+    };
+    const runGeminiKeyTest = async () => {
+      const k = (cfgForm.geminiKey || "").trim();
+      if (!k) { showToast("Isi kolom Kunci AI Gemini dulu ya"); return; }
+      showToast("🔑 Menguji kunci ke Google AI…");
+      try {
+        const r = await testGeminiKey(k);
+        showToast("✓ Kunci valid — Google menjawab: " + r);
+        logAgent("img", "🔑 Tes kunci Gemini berhasil: " + r);
+      } catch (e) {
+        showToast("✗ Kunci bermasalah: " + e.message);
+        logAgent("img", "🔑 Tes kunci Gemini gagal: " + e.message);
+      }
+    };
+
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
@@ -2020,6 +2066,7 @@ export default function App() {
             <label>Instruksi pembayaran (tampil setelah checkout)<textarea rows="3" value={cfgForm.paymentInfo} onChange={(e) => setCfgForm((f) => ({ ...f, paymentInfo: e.target.value }))} placeholder={"Transfer BCA 1234567890 a.n. SEPATUKITA\natau QRIS: kirim bukti via WhatsApp"} /></label>
             <label>Kunci AI Gemini — generator gambar AI (opsional)<input type="password" value={cfgForm.geminiKey || ""} onChange={(e) => setCfgForm((f) => ({ ...f, geminiKey: e.target.value }))} placeholder="AIza… — gratis dari Google AI Studio" autoComplete="off" /></label>
             <p className="hint" style={{ marginTop: 0 }}>Bila diisi, tombol generator membuat gambar etalase BARU sungguhan dari foto upload dengan AI Gemini (produk diminta tetap sama persis). Dapat gratis di aistudio.google.com → “Get API key”. Kunci tersimpan hanya di perangkat ini.</p>
+            <div className="ai-row"><button type="button" className="chip small-chip" onClick={runGeminiKeyTest}>🔑 Tes Kunci Gemini</button></div>
             <button className="btn-primary small" type="submit">💾 Simpan Pengaturan</button>
             <p className="hint">Nomor WA aktif: <strong>+{waNumber}</strong>. Pengaturan tersimpan di perangkat ini (localStorage).</p>
           </form>

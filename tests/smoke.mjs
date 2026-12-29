@@ -160,6 +160,8 @@ ok(app.includes("studioFromUpload"), "generator membuat latar studio baru dari f
 ok(app.includes("geminiEditImage"), "mesin AI Gemini img2img ada");
 ok(app.includes("generativelanguage.googleapis.com"), "endpoint Gemini terhubung");
 ok(app.includes("Kunci AI Gemini"), "kolom kunci Gemini di Pengaturan Toko ada");
+ok(app.includes("responseModalities"), "web meminta balasan gambar secara eksplisit");
+ok(app.includes("runGeminiKeyTest"), "tombol Tes Kunci Gemini di web ada");
 ok(app.includes("Latar Studio Baru dari Foto"), "label Latar Studio Baru dari Foto ada");
 ok(!app.includes("tryImg2Img"), "AI img2img dibuang — produk tidak diubah AI");
 ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk mode lokal");
@@ -179,6 +181,8 @@ console.log("== AI Studio Android (Gemini di APK) ==");
   ok(kt.includes("AiStudioScreen"), "tab AI Studio ada di Android");
   ok(kt.includes("generativelanguage.googleapis.com"), "Android terhubung ke Gemini");
   ok(kt.includes("gemini_key"), "kunci Gemini tersimpan di perangkat (APK)");
+ok(kt.includes("responseModalities"), "APK meminta balasan gambar secara eksplisit");
+ok(kt.includes("testGeminiKey"), "tombol Tes Kunci Gemini di APK ada");
   ok(!kt.includes("supabase/schema.sql"), "teks dapur schema hilang dari APK");
 }
 

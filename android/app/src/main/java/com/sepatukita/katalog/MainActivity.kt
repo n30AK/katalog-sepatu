@@ -791,38 +791,69 @@ private fun decodeScaledImage(ctx: Context, uri: Uri): Bitmap? {
     } catch (e: Exception) { null }
 }
 
-private fun geminiEditImage(key: String, b64: String, mime: String, prompt: String): Bitmap {
-    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=" + Uri.encode(key))
+private fun googleErrorMessage(body: String): String {
+    return try {
+        JSONObject(body).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() } ?: body.take(180)
+    } catch (e: Exception) { body.take(180) }
+}
+
+private fun geminiPostRaw(model: String, key: String, body: JSONObject): Pair<Int, String> {
+    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
     val conn = url.openConnection() as HttpURLConnection
     conn.requestMethod = "POST"
     conn.doOutput = true
     conn.connectTimeout = 30000
-    conn.readTimeout = 120000
+    conn.readTimeout = 180000
     conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-    val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
-        .put(JSONObject().put("text", prompt))
-        .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64))))))
+    conn.setRequestProperty("x-goog-api-key", key)
     conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
     val code = conn.responseCode
     val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
     conn.disconnect()
-    if (code !in 200..299) throw IllegalStateException("Gemini HTTP $code")
-    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-    for (i in 0 until parts.length()) {
-        val p = parts.getJSONObject(i)
-        val inline = when {
-            p.has("inlineData") -> p.getJSONObject("inlineData")
-            p.has("inline_data") -> p.getJSONObject("inline_data")
-            else -> null
+    return code to text
+}
+
+private fun geminiEditImage(key: String, b64: String, mime: String, prompt: String): Bitmap {
+    val models = listOf("gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation")
+    var lastError = "Semua model gambar Gemini gagal"
+    for (model in models) {
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64))))))
+            .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT").put("IMAGE")))
+        val (code, text) = geminiPostRaw(model, key, body)
+        if (code == 404) { lastError = "HTTP 404: " + googleErrorMessage(text); continue }
+        if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
+        val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+        for (i in 0 until parts.length()) {
+            val p = parts.getJSONObject(i)
+            val inline = when {
+                p.has("inlineData") -> p.getJSONObject("inlineData")
+                p.has("inline_data") -> p.getJSONObject("inline_data")
+                else -> null
+            }
+            val d = inline?.optString("data") ?: ""
+            if (d.isNotEmpty()) {
+                val bytes = Base64.decode(d, Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp != null) return bmp
+            }
         }
-        val d = inline?.optString("data") ?: ""
-        if (d.isNotEmpty()) {
-            val bytes = Base64.decode(d, Base64.DEFAULT)
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            if (bmp != null) return bmp
-        }
+        val txt = StringBuilder()
+        for (i in 0 until parts.length()) txt.append(parts.getJSONObject(i).optString("text"))
+        throw IllegalStateException(if (txt.isNotBlank()) "AI hanya menjawab teks: " + txt.toString().take(160) else "Balasan AI tidak berisi gambar — coba lagi")
     }
-    throw IllegalStateException("Balasan Gemini tidak berisi gambar")
+    throw IllegalStateException(lastError)
+}
+
+private fun testGeminiKey(key: String): String {
+    val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply only: OK")))))
+    val (code, text) = geminiPostRaw("gemini-2.5-flash", key, body)
+    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + googleErrorMessage(text))
+    val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+    val sb = StringBuilder()
+    for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+    return sb.toString().trim().ifBlank { "(balasan kosong)" }
 }
 
 private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {
@@ -899,6 +930,24 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
                 colors = ButtonDefaults.buttonColors(containerColor = Ink),
                 shape = RoundedCornerShape(12.dp),
             ) { Text("Simpan Kunci", fontWeight = FontWeight.Bold) }
+            OutlinedButton(
+                onClick = {
+                    val kk = key.trim()
+                    if (kk.isEmpty()) { status = "Isi kolom Kunci AI Gemini dulu ya"; return@OutlinedButton }
+                    busy = true
+                    status = "🔑 Menguji kunci ke Google AI…"
+                    scope.launch {
+                        try {
+                            val r = withContext(Dispatchers.IO) { testGeminiKey(kk) }
+                            status = "✓ Kunci valid — Google menjawab: $r"
+                        } catch (e: Exception) {
+                            status = "✗ Kunci bermasalah: ${e.message}"
+                        }
+                        busy = false
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("🔑 Tes Kunci Gemini", fontWeight = FontWeight.Bold, color = Ink) }
         }
     }
     Spacer(Modifier.height(14.dp))
