@@ -471,3 +471,21 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .shelf-group { margin-bottom: 30px; }
 .shelf-group-title { font-size: clamp(21px, 3vw, 27px); margin: 6px 0 14px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .shelf-group-title small { font-family: "Inter", sans-serif; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+
+/* ═══════════ UPLOAD MASSAL ═══════════ */
+.bulk-panel { margin-top: 18px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 18px; box-shadow: 4px 4px 0 var(--ink); }
+.bulk-panel h4 { margin: 0 0 6px; font-size: 19px; }
+.bulk-group { margin-top: 14px; }
+.bulk-group-title { font-size: 18px; margin: 14px 0 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bulk-group-title small { font-family: "Inter", sans-serif; font-size: 12px; color: var(--accent); }
+.bulk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.bulk-card { position: relative; display: flex; gap: 10px; border: 2px solid var(--ink); border-radius: 14px; padding: 10px; background: var(--paper); }
+.bulk-card.saved { opacity: .65; border-style: dashed; }
+.bulk-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 2px solid var(--ink); flex: none; }
+.bulk-thumb.placeholder { display: flex; align-items: center; justify-content: center; font-size: 26px; background: var(--paper-2); }
+.bulk-fields { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bulk-fields input, .bulk-fields select { width: 100%; padding: 7px 9px; border: 2px solid var(--ink); border-radius: 9px; font: inherit; font-size: 13px; background: #fff; }
+.bulk-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
+.bulk-check input { width: auto; }
+.bulk-note { color: var(--ink-soft); font-size: 11.5px; line-height: 1.4; }
+.bulk-remove { position: absolute; top: 6px; right: 6px; background: #fff; border: 2px solid var(--ink); border-radius: 8px; cursor: pointer; padding: 2px 6px; }

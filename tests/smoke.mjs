@@ -125,5 +125,16 @@ ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema")
   ok(/youtu/.test(v.whatsapp) || /youtu/.test(v.instagram), "caption: video tertera");
 }
 
+
+console.log("== Teks bersih & Upload Massal ==");
+ok(app.includes("ada sepasang yang sedang menunggumu"), "hero baru tanpa daftar fitur teknis");
+ok(!app.includes("foto jernih, harga dalam Rupiah"), "frasa produksi lama hilang dari hero");
+ok(!app.includes("tersimpan aman di Supabase"), "footer tanpa istilah penyimpanan teknis");
+ok(!app.includes("(OCR logo/teks)"), "istilah OCR hilang dari permukaan");
+ok(app.includes("harga tengah"), "label harga tengah dipakai");
+ok(app.includes("Upload Massal") && app.includes("processBulkFiles"), "Upload Massal ada di aplikasi");
+ok(app.includes("saveBulkAll") && app.includes("Simpan Semua ke Etalase"), "simpan massal ke etalase ada");
+ok(app.includes("Mengenali foto") && app.includes("bulk-grid"), "panel hasil massal berkelompok ada");
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

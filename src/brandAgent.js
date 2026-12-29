@@ -137,7 +137,7 @@ export async function recognizeBrand({ imageUrl = "", nameHint = "", palette = [
 
   const fromOcr = matchBrandFromText(ocrText);
   if (fromOcr.length && fromOcr[0].confidence >= 60) {
-    return { candidates: fromOcr, ocrText, method: "OCR logo/teks pada gambar", palette };
+    return { candidates: fromOcr, ocrText, method: "dari logo/tulisan pada foto", palette };
   }
 
   let pal = palette;
@@ -145,9 +145,9 @@ export async function recognizeBrand({ imageUrl = "", nameHint = "", palette = [
 
   const combined = matchBrandFromText(`${ocrText} ${nameHint}`);
   if (combined.length) {
-    return { candidates: combined, ocrText, method: ocrText ? "OCR + kata kunci produk" : "kata kunci nama produk", palette: pal };
+    return { candidates: combined, ocrText, method: ocrText ? "dari tulisan pada foto + nama produk" : "dari nama produk", palette: pal };
   }
 
   const heur = suggestBrandsFromColors(pal, nameHint);
-  return { candidates: heur, ocrText, method: heur.length ? "palet warna gambar (periksa manual)" : "tidak dikenali", palette: pal };
+  return { candidates: heur, ocrText, method: heur.length ? "dari warna pada foto (periksa manual)" : "belum terdeteksi", palette: pal };
 }
