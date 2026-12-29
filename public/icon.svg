@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#17120b"/>
+  <text x="50%" y="47%" font-family="Georgia, serif" font-size="215" font-weight="900" fill="#fff7e8" text-anchor="middle">S</text>
+  <text x="50%" y="74%" font-family="Arial, sans-serif" font-size="58" font-weight="900" letter-spacing="10" fill="#ffc531" text-anchor="middle">KITA</text>
+  <circle cx="388" cy="128" r="26" fill="#e8490f"/>
+</svg>

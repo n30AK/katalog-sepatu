@@ -1,0 +1,211 @@
+// ─── SEPATUKITA · Data katalog bawaan ───────────────────────────────────────
+// Data ini identik dengan seed di supabase/schema.sql.
+// Aplikasi otomatis beralih ke Supabase bila VITE_SUPABASE_URL +
+// VITE_SUPABASE_ANON_KEY diisi & tabel `products` sudah dibuat.
+
+export const BRANDS = [
+  { slug: "nike", name: "Nike", tagline: "Just Do It — ikon global sejak 1972", color: "#111111" },
+  { slug: "adidas", name: "Adidas", tagline: "The Brand with the Three Stripes", color: "#0b4f8a" },
+  { slug: "new-balance", name: "New Balance", tagline: "Fearlessly Independent Since 1906", color: "#c8102e" },
+  { slug: "converse", name: "Converse", tagline: "Shoes Are Boring. Wear Sneakers.", color: "#b3001b" },
+  { slug: "vans", name: "Vans", tagline: "Off The Wall — lahir dari skate California", color: "#111111" },
+  { slug: "puma", name: "Puma", tagline: "Forever Faster", color: "#e07a1f" },
+  { slug: "asics", name: "Asics", tagline: "Anima Sana In Corpore Sano", color: "#002b5c" },
+  { slug: "reebok", name: "Reebok", tagline: "Klasik tennis court sejak era 80-an", color: "#d22630" },
+  { slug: "compass", name: "Compass 🇮🇩", tagline: "Brand lokal Indonesia, semangat anak negeri", color: "#007a3d" },
+  { slug: "ventela", name: "Ventela 🇮🇩", tagline: "Buatan Indonesia, kualitas sneakers global", color: "#e4002b" },
+];
+
+export const DEFAULT_SIZES = [38, 39, 40, 41, 42, 43, 44, 45];
+
+const yt = (id, title) => ({ video_url: `https://www.youtube.com/watch?v=${id}`, video_title: title });
+const ytSearch = (q, title) => ({
+  video_url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+  video_title: title,
+});
+
+export const PRODUCTS = [
+  {
+    id: 1, slug: "nike-air-force-1-07-triple-white", brand_slug: "nike", brand: "Nike",
+    name: "Air Force 1 '07 Triple White", category: "Lifestyle",
+    price: 1799000, original_price: 1899000,
+    rating: 4.9, sold: 12540, badge: "TERLARIS", is_featured: true, is_new: false,
+    image_url: "/images/nike-air-force-1.jpg",
+    gallery: ["/images/nike-air-force-1.jpg", "/images/nike-air-force-1-alt.webp"],
+    description: "Legenda basket yang berubah jadi ikon jalanan. Kulit premium serba putih, midsole Air yang empuk, dan siluet bersih yang cocok dengan outfit apa pun — dari celana pendek sampai setelan rapi.",
+    material: "Kulit premium · Rubber outsole", colorway: "Triple White",
+    sizes: DEFAULT_SIZES,
+    ...yt("h9RYobQ4mdk", "Review & On Feet: Nike Air Force 1 White"),
+  },
+  {
+    id: 2, slug: "nike-dunk-low-retro-panda", brand_slug: "nike", brand: "Nike",
+    name: "Dunk Low Retro 'Panda'", category: "Lifestyle",
+    price: 1699000, original_price: 1999000,
+    rating: 4.8, sold: 9820, badge: "TERLARIS", is_featured: false, is_new: false,
+    image_url: "/images/nike-dunk-low-panda.jpg",
+    gallery: ["/images/nike-dunk-low-panda.jpg", "/images/nike-dunk-low-panda-alt.jpg"],
+    description: "Awalnya sepatu basket kampus tahun 1985, kini jadi sneaker paling diburu di dunia. Skema hitam-putih 'Panda' yang timeless, bantalan foam empuk, dan daya tarik yang tak pernah padam.",
+    material: "Kulit · Rubber outsole", colorway: "Black / White (Panda)",
+    sizes: DEFAULT_SIZES,
+    ...yt("1bOEo1jhSmQ", "Nike Dunk Low Panda: Review & On-Feet"),
+  },
+  {
+    id: 3, slug: "adidas-samba-og-black", brand_slug: "adidas", brand: "Adidas",
+    name: "Samba OG Black", category: "Lifestyle",
+    price: 1599000, original_price: 1899000,
+    rating: 4.9, sold: 11230, badge: "EDITOR'S PICK", is_featured: true, is_new: true,
+    image_url: "/images/adidas-samba-og.jpg",
+    gallery: ["/images/adidas-samba-og.jpg", "/images/adidas-samba-og-alt.jpg"],
+    description: "Sejak 1950 untuk latihan sepak bola di lapangan bersalju, Samba kini jadi sepatu terlaris Adidas. Kulit lembut, overlay suede, dan sole karet tipis khasnya membuat look retro terasa sangat mahal.",
+    material: "Kulit + suede overlay · Gum rubber sole", colorway: "Core Black / Gum",
+    sizes: DEFAULT_SIZES,
+    ...yt("FNVMN2MQlLc", "Adidas Samba OG 'Black' — On Feet Look"),
+  },
+  {
+    id: 4, slug: "adidas-gazelle-indoor-red", brand_slug: "adidas", brand: "Adidas",
+    name: "Gazelle Indoor Red", category: "Lifestyle",
+    price: 1899000, original_price: 2199000,
+    rating: 4.7, sold: 4310, badge: "BARU", is_featured: false, is_new: true,
+    image_url: "/images/adidas-gazelle.jpg",
+    gallery: ["/images/adidas-gazelle.jpg", "/images/adidas-gazelle-alt.jpg"],
+    description: "Siluet indoor training legendaris dengan upper suede pigskin yang mewah. Warna merah menyala yang jadi statement — pasangan sempurna untuk denim dan outfit monokrom.",
+    material: "Suede pigskin · Rubber cupsole", colorway: "Scarlet / Cloud White",
+    sizes: DEFAULT_SIZES,
+    ...yt("lj-hvrqMlHc", "Adidas Gazelle Indoor — Review & On Feet"),
+  },
+  {
+    id: 5, slug: "new-balance-530-white-silver", brand_slug: "new-balance", brand: "New Balance",
+    name: "530 White Silver", category: "Lifestyle",
+    price: 1499000, original_price: 1799000,
+    rating: 4.8, sold: 8765, badge: "TERLARIS", is_featured: true, is_new: false,
+    image_url: "/images/new-balance-530.jpg",
+    gallery: ["/images/new-balance-530.jpg", "/images/new-balance-530-alt.jpg"],
+    description: "Runner retro era 2000-an yang kembali jadi primadona. Mesh breathable berpadu aksen silver metalik dan teknologi ABZORB untuk bantalan yang tetap nyaman dipakai seharian.",
+    material: "Mesh + synthetic leather · ABZORB midsole", colorway: "White / Silver",
+    sizes: DEFAULT_SIZES,
+    ...yt("AK3QRuvZLIo", "New Balance 530 Review — Nyaman & Breathable"),
+  },
+  {
+    id: 6, slug: "converse-chuck-70-hi-red", brand_slug: "converse", brand: "Converse",
+    name: "Chuck 70 Hi Enamel Red", category: "Klasik",
+    price: 1299000, original_price: 1499000,
+    rating: 4.7, sold: 6540, badge: "", is_featured: false, is_new: false,
+    image_url: "/images/converse-chuck-70.jpg",
+    gallery: ["/images/converse-chuck-70.jpg", "/images/converse-chuck-70-alt.jpg"],
+    description: "Chuck Taylor versi premium: kanvas lebih tebal 12oz, jahitan ekstra, dan bantalan kaki yang lebih empuk dari versi standar. Merah menyala yang ikonik sejak dekade 70-an.",
+    material: "Canvas 12oz premium · Rubber foxing", colorway: "Enamel Red",
+    sizes: DEFAULT_SIZES,
+    ...yt("8ptZpsx4XRI", "Converse Chuck 70 Review + On Feet"),
+  },
+  {
+    id: 7, slug: "vans-old-skool-black-white", brand_slug: "vans", brand: "Vans",
+    name: "Skate Old Skool Black/White", category: "Skate",
+    price: 1299000, original_price: 1499000,
+    rating: 4.8, sold: 7910, badge: "TERLARIS", is_featured: false, is_new: false,
+    image_url: "/images/vans-old-skool.jpg",
+    gallery: ["/images/vans-old-skool.jpg", "/images/vans-old-skool-alt.jpg"],
+    description: "Sejak 1977 jadi tulang punggung skateboard. Garis samping ikonik, konstruksi DURACAP anti-jebol, dan waffle grip yang membuat sepatu ini awet sekaligus stylish untuk harian.",
+    material: "Suede + canvas · Waffle rubber grip", colorway: "Black / True White",
+    sizes: DEFAULT_SIZES,
+    ...yt("4Qqt5LLvX2E", "Vans Skate Old Skool — Skate Shoe Review"),
+  },
+  {
+    id: 8, slug: "puma-rs-x-reinvention", brand_slug: "puma", brand: "Puma",
+    name: "RS-X Reinvention", category: "Lifestyle",
+    price: 2099000, original_price: 2599000,
+    rating: 4.6, sold: 2980, badge: "-19%", is_featured: false, is_new: false,
+    image_url: "/images/puma-rsx.jpg",
+    gallery: ["/images/puma-rsx.jpg"],
+    description: "Chunky sneakers yang menghidupkan kembali Running System legendaris Puma. Kombinasi mesh warna-warni, bantalan RSX super empuk, dan karakter berani untuk kamu yang tak mau tampil biasa.",
+    material: "Mesh + leather mix · RSX cushioning", colorway: "Multicolor",
+    sizes: DEFAULT_SIZES,
+    ...yt("rxHzsEjzWqs", "PUMA RS-X Reinvention — Review + On Feet"),
+  },
+  {
+    id: 9, slug: "asics-gel-kayano-32", brand_slug: "asics", brand: "Asics",
+    name: "GEL-Kayano 32 Black/White", category: "Running",
+    price: 2499000, original_price: 2999000,
+    rating: 4.9, sold: 3120, badge: "EDITOR'S PICK", is_featured: false, is_new: true,
+    image_url: "/images/asics-gel-kayano.jpg",
+    gallery: ["/images/asics-gel-kayano.jpg"],
+    description: "Sepatu lari stabilitas terbaik Asics. GEL di tumit & forefoot, teknologi 4D Guidance System, dan mesh engineered yang membuat lari jauh terasa lebih ringan dan aman untuk lutut.",
+    material: "Engineered mesh · GEL cushioning", colorway: "Black / White",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("Asics Gel Kayano 32 review", "Review Asics GEL-Kayano di YouTube"),
+  },
+  {
+    id: 10, slug: "reebok-club-c-85-vintage", brand_slug: "reebok", brand: "Reebok",
+    name: "Club C 85 Vintage", category: "Klasik",
+    price: 1199000, original_price: 1499000,
+    rating: 4.7, sold: 5210, badge: "", is_featured: false, is_new: false,
+    image_url: "/images/reebok-club-c-85.jpg",
+    gallery: ["/images/reebok-club-c-85.jpg"],
+    description: "Sneaker tennis court tahun 1985 yang abadi. Kulit putih bersih dengan sole gum vintage — pilihan cerdas untuk gaya clean minimalis ala old money yang sedang tren.",
+    material: "Full leather · Gum rubber outsole", colorway: "White / Light Grey / Gum",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("Reebok Club C 85 vintage review", "Review Reebok Club C 85 di YouTube"),
+  },
+  {
+    id: 11, slug: "compass-gazelle-low-black-gum", brand_slug: "compass", brand: "Compass",
+    name: "Gazelle Low Black Gum", category: "Lokal Indonesia",
+    price: 399000, original_price: 450000,
+    rating: 4.9, sold: 15420, badge: "LOKAL FAVORIT 🇮🇩", is_featured: true, is_new: false,
+    image_url: "/images/compass-gazelle.jpg",
+    gallery: ["/images/compass-gazelle.jpg", "/images/compass-gazelle-cream.jpg"],
+    description: "Kebanggaan Indonesia! Compass Gazelle Low Black Gum — kanvas hitam dengan toe bumper gum yang ikonik. Ringan, awet, dan jadi bukti brand lokal bisa bersaing dengan global. Wajib punya!",
+    material: "Canvas · Gum rubber toe bumper", colorway: "Black / Gum",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("sepatu compass gazelle low review", "Review Compass Gazelle di YouTube"),
+  },
+  {
+    id: 12, slug: "compass-gazelle-low-cream", brand_slug: "compass", brand: "Compass",
+    name: "Gazelle Low Cream", category: "Lokal Indonesia",
+    price: 399000, original_price: 450000,
+    rating: 4.8, sold: 8930, badge: "BARU", is_featured: false, is_new: true,
+    image_url: "/images/compass-gazelle-cream.jpg",
+    gallery: ["/images/compass-gazelle-cream.jpg", "/images/compass-gazelle.jpg"],
+    description: "Varian cream yang lembut dan versatile. Mudah dipadukan dengan outfit earth-tone maupun denim biru. Kenyamanan khas Compass dengan harga yang sangat bersahabat.",
+    material: "Canvas · Rubber outsole", colorway: "Cream",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("sepatu compass gazelle cream review", "Review Compass Gazelle Cream di YouTube"),
+  },
+  {
+    id: 13, slug: "ventela-public-low-natural", brand_slug: "ventela", brand: "Ventela",
+    name: "Public Low Natural", category: "Lokal Indonesia",
+    price: 349000, original_price: 399000,
+    rating: 4.8, sold: 11760, badge: "LOKAL FAVORIT 🇮🇩", is_featured: false, is_new: false,
+    image_url: "/images/ventela-public.jpg",
+    gallery: ["/images/ventela-public.jpg"],
+    description: "Ventela Public Low warna natural — kanvas kokoh buatan Indonesia dengan sol empuk UltraLite foam. Gaya clean yang cocok untuk kampus, nongkrong, sampai semi-formal.",
+    material: "Canvas duck · UltraLite foam insole", colorway: "Natural / Cream",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("sepatu ventela public low review", "Review Ventela Public di YouTube"),
+  },
+  {
+    id: 14, slug: "puma-rsx-alt", brand_slug: "puma", brand: "Puma",
+    name: "RS-X Colour Block", category: "Lifestyle",
+    price: 1899000, original_price: 2299000,
+    rating: 4.5, sold: 1875, badge: "-17%", is_featured: false, is_new: true,
+    image_url: "/images/puma-rsx.jpg",
+    gallery: ["/images/puma-rsx.jpg"],
+    description: "Edisi colour block dengan permainan warna berani khas era 90-an. Bantalan tebal RSX yang nyaman dan karakter chunky yang membuat outfit sederhana langsung naik kelas.",
+    material: "Mesh + synthetic · RSX cushioning", colorway: "White / Multicolor",
+    sizes: DEFAULT_SIZES,
+    ...ytSearch("Puma RS-X colour block review", "Review Puma RS-X di YouTube"),
+  },
+];
+
+export const CATEGORIES = ["Semua", "Lifestyle", "Running", "Skate", "Klasik", "Lokal Indonesia"];
+export const POPULAR_SEARCHES = ["Nike Dunk", "Samba", "Compass", "New Balance 530", "Chuck 70", "Vans", "sepatu lokal"];
+
+export const formatIDR = (n) =>
+  "Rp" + Number(n || 0).toLocaleString("id-ID");
+
+export const discountPct = (p) =>
+  p.original_price > p.price ? Math.round((1 - p.price / p.original_price) * 100) : 0;
+
+/** Ambil video id YouTube dari URL bila tersedia (untuk embed). */
+export function youtubeId(url = "") {
+  const m = String(url).match(/(?:watch\?v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
+  return m ? m[1] : null;
+}
