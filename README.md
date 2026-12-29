@@ -21,7 +21,7 @@ Proyek ini dikerjakan otomatis di repo **n30AK/katalog-sepatu** dan disiapkan un
 ## ✨ Fitur
 
 - **Beranda majalah** — masthead koran, ticker promo berjalan, sampul edisi (produk pilihan), statistik katalog.
-- **Pencarian produk** — realtime (multi-kata), riwayat pencarian, pencarian populer, filter hasil.
+- **Pencarian produk + 🎤 pencarian suara** — realtime (multi-kata), **perintah suara** (Web Speech API di web/Chrome dengan bahasa id-ID, dialog suara sistem di Android), riwayat pencarian, pencarian populer, filter hasil.
 - **Grup merk** — Nike, Adidas, New Balance, Converse, Vans, Puma, Asics, Reebok, **Compass 🇮🇩**, **Ventela 🇮🇩** + galeri merk yang bisa diklik untuk memfilter.
 - **Filter & urutan** — kategori (Lifestyle, Running, Skate, Klasik, Lokal Indonesia), rentang harga, urut: pilihan editor / terbaru / terlaris / rating / harga.
 - **Kartu produk** — foto, badge (TERLARIS / BARU / -30% / LOKAL FAVORIT), rating bintang, jumlah terjual, harga coret, chip "▶ Video".

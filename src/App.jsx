@@ -54,14 +54,47 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [installEvt, setInstallEvt] = useState(null);
   const searchRef = useRef(null);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+  const toggleVoice = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { showToast("Browser ini tidak mendukung pencarian suara — gunakan Google Chrome 🎤"); return; }
+    if (listening) { try { recognitionRef.current?.stop(); } catch {} return; }
+    const rec = new SR();
+    rec.lang = "id-ID"; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let interim = "", final = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) final += r[0].transcript; else interim += r[0].transcript;
+      }
+      const txt = (final || interim).trim();
+      if (txt) setQuery(txt);
+      if (final.trim()) submitSearch(final.trim());
+    };
+    rec.onerror = (e) => {
+      setListening(false);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") showToast("Akses mikrofon ditolak — izinkan mikrofon untuk browser ini 🎤");
+      else if (e.error === "no-speech") showToast("Tidak terdengar suara — bicara lebih dekat ke mikrofon ya 🎤");
+      else if (e.error !== "aborted") showToast("Pencarian suara bermasalah: " + e.error);
+    };
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    showToast("🎤 Mendengarkan… sebutkan sepatu yang dicari");
+    try { rec.start(); } catch { setListening(false); }
+  };
+  useEffect(() => () => { try { recognitionRef.current?.stop(); } catch {} }, []);
+
   const toastTimer = useRef(null);
   // Komponen stabil ( Detail/Admin/BrandRail ) via ref-pattern: implementasi
   // selalu memakai state terbaru, tapi identitas komponen tidak berubah antar
   // render — iframe video & form admin tidak ter-remount saat state berubah.
-  const implRefs = { detail: useRef(null), admin: useRef(null), brand: useRef(null) };
+  const implRefs = { detail: useRef(null), admin: useRef(null), brand: useRef(null), search: useRef(null) };
   const [DetailStable] = useState(() => (props) => implRefs.detail.current(props));
   const [AdminStable] = useState(() => (props) => implRefs.admin.current(props));
   const [BrandRailStable] = useState(() => (props) => implRefs.brand.current(props));
+  const [SearchStable] = useState(() => (props) => implRefs.search.current(props));
 
   const showToast = (msg) => {
     setToast(msg);
@@ -215,7 +248,9 @@ export default function App() {
     <form className={`searchbar ${big ? "big" : ""}`} onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
       <span className="search-icon">⌕</span>
       <input ref={autoFocus ? searchRef : undefined} value={query} autoFocus={autoFocus}
-        onChange={(e) => setQuery(e.target.value)} placeholder="Cari sepatu, merk, kategori… mis. “Nike Dunk”" />
+        onChange={(e) => setQuery(e.target.value)} placeholder={listening ? "🎤 Mendengarkan… ucapkan nama sepatunya" : "Cari sepatu, merk, kategori… atau bicara 🎤"} />
+      <button type="button" className={`mic-btn ${listening ? "listening" : ""}`} onClick={(e) => { e.preventDefault(); toggleVoice(); }}
+        aria-label="Cari dengan suara" title={listening ? "Ketuk untuk berhenti" : "Cari dengan suara 🎤"}>{listening ? "⏹" : "🎤"}</button>
       {query ? <button type="button" className="clear-btn" onClick={() => setQuery("")}>✕</button> : null}
       <button type="submit" className="search-go">Cari</button>
     </form>
@@ -224,6 +259,7 @@ export default function App() {
   implRefs.detail.current = DetailView;
   implRefs.admin.current = AdminPage;
   implRefs.brand.current = BrandRail;
+  implRefs.search.current = SearchBar;
 
   // ═══════════════════════ TAMPILAN UTAMA ══════════════════════════════════
   return (
@@ -260,7 +296,8 @@ export default function App() {
           /* ─────────────── HALAMAN PENCARIAN ─────────────── */
           <section className="page">
             <h2 className="section-title">Pencarian Produk <small>{filtered.length} hasil untuk “{query || "semua"}”</small></h2>
-            <SearchBar autoFocus big />
+            <SearchStable autoFocus big />
+            <p className="hint">🎤 <strong>Pencarian suara:</strong> ketuk ikon mikrofon di kotak pencarian, lalu ucapkan — misalnya “sepatu Compass”, “Nike Dunk Panda”, atau “New Balance 530”. Hasilnya langsung muncul & tersimpan di riwayat.</p>
             {history.length > 0 && (
               <div className="chips-row wrap">
                 <span className="chip-label">Terakhir dicari:</span>
@@ -353,7 +390,7 @@ export default function App() {
                 <span className="issue-tag">EDISI KHUSUS · SNEAKERS & LIFESTYLE</span>
                 <h2>Langkah Pertama<br />Menuju <em>Gaya №1</em></h2>
                 <p>Jelajahi katalog sepatu ala majalah: foto produk jernih, harga dalam Rupiah, kelompok merk lengkap — dan <strong>video review untuk setiap produk</strong>. Ketuk produk untuk melihat videonya!</p>
-                <SearchBar big />
+                <SearchStable big />
                 <div className="hero-stats">
                   <span><strong>{products.length}</strong> produk</span>
                   <span><strong>{brands.length}</strong> merk</span>

@@ -3,11 +3,15 @@ package com.sepatukita.katalog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.app.Activity
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -311,6 +315,26 @@ private fun SepatuApp() {
         toast(ctx, if (favorites.contains(id)) "Disimpan ke favorit ♥" else "Dihapus dari favorit")
     }
 
+    // Pencarian suara via dialog bawaan Android (Speech ... RecognizerIntent)
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val texts = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            texts?.firstOrNull()?.let { query = it; submitSearch(it) }
+        }
+    }
+    fun startVoiceSearch() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Sebutkan sepatu yang dicari…\ncth: Nike Dunk Panda")
+            }
+            speechLauncher.launch(intent)
+        } catch (e: Exception) {
+            toast(ctx, "Pencarian suara tidak tersedia di perangkat ini")
+        }
+    }
+
     fun submitSearch(q: String = query) {
         val v = q.trim(); if (v.isBlank()) return
         history = (listOf(v) + history.filter { !it.equals(v, ignoreCase = true) }).take(8)
@@ -406,7 +430,12 @@ private fun SepatuApp() {
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                             modifier = Modifier.fillMaxWidth(),
-                            trailingIcon = { Text("⌕ Cari", Modifier.clickable { submitSearch() }.padding(end = 8.dp), color = Accent, fontWeight = FontWeight.Black) },
+                            trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("🎤", Modifier.clickable { startVoiceSearch() }.padding(horizontal = 8.dp), fontSize = 20.sp, color = Accent)
+                                    Text("⌕ Cari", Modifier.clickable { submitSearch() }.padding(end = 8.dp), color = Accent, fontWeight = FontWeight.Black)
+                                }
+                            },
                         )
                         if (history.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
@@ -507,7 +536,12 @@ private fun SepatuApp() {
                                 value = query, onValueChange = { query = it; tab = 1 }, singleLine = true,
                                 placeholder = { Text("Cari sepatu… mis. “Nike Dunk”") },
                                 shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth(),
-                                trailingIcon = { Text("⌕", Modifier.padding(end = 10.dp), color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Black) },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("🎤", Modifier.clickable { startVoiceSearch() }.padding(horizontal = 8.dp), fontSize = 20.sp, color = Accent)
+                                        Text("⌕", Modifier.padding(end = 10.dp), color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                    }
+                                },
                             )
                             Spacer(Modifier.height(14.dp))
                             // Sampul
