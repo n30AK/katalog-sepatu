@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
                     // satu berkas. Untuk input berkas ganda (Upload Massal), paksa
                     // mode banyak berkas lewat ACTION_OPEN_DOCUMENT agar galeri/
                     // dokumen mengizinkan multi-pilih sekaligus.
-                    if (fileChooserParams.mode == FileChooserParams.MODE_SELECT_MULTIPLE) {
+                    if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
                         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                         intent.action = Intent.ACTION_OPEN_DOCUMENT
                         intent.addCategory(Intent.CATEGORY_OPENABLE)
