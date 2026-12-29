@@ -308,3 +308,24 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .download-chip { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; }
 @media (max-width: 900px) { .agent-grid { grid-template-columns: repeat(2, 1fr); } .ai-panels { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .agent-grid { grid-template-columns: 1fr 1fr; } .ai-studio { padding: 16px; } }
+
+/* ═══════════ VIDEO LEBIH MENONJOL ═══════════ */
+.card-video-btn { margin-top: 10px; background: #ff0000; color: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 8px 14px; font-weight: 900; font-size: 13px; width: 100%; box-shadow: 3px 3px 0 var(--ink); }
+.card-video-btn:hover { background: #c40000; }
+.card-video-btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
+.video-section.compact { margin-top: 18px; padding: 16px; }
+.video-title { color: var(--paper); font-family: "Fraunces", serif; font-size: 21px; margin: 0; }
+.video-sub { color: #d9cfba; font-size: 13px; margin: 4px 0 12px; line-height: 1.5; }
+.video-poster { position: relative; display: block; width: 100%; border: 2.5px solid #fff; border-radius: 16px; overflow: hidden; padding: 0; background: #000; cursor: pointer; }
+.video-poster img { width: 100%; height: 245px; object-fit: cover; opacity: .93; display: block; }
+.video-poster:hover img { opacity: 1; }
+.big-play { left: 50% !important; top: 50%; transform: translate(-50%, -50%); width: 66px; height: 66px; font-size: 26px; display: grid; place-items: center; border-radius: 50%; background: #ff0000; color: #fff; border: 3px solid #fff; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.poster-caption { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.78); color: #fff; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.video-btn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.small-btn { margin-top: 0 !important; padding: 9px 18px !important; font-size: 13.5px; }
+.small-chip { padding: 5px 13px; font-size: 12px; }
+.video-link-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; background: rgba(255,255,255,.09); border: 1.5px solid rgba(255,255,255,.25); border-radius: 12px; padding: 9px 12px; }
+.video-url-label { color: var(--accent-2); font-size: 12px; font-weight: 900; white-space: nowrap; }
+.video-url-text { color: #fff; font-size: 12px; word-break: break-all; flex: 1; min-width: 170px; text-decoration: underline; text-underline-offset: 2px; }
+.video-section.compact .video-card img { width: 120px; height: 86px; }
+.video-section.compact .video-card .play-badge { left: 42px; top: 18px; width: 44px; height: 44px; }

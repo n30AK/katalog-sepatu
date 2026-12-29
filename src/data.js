@@ -131,7 +131,7 @@ export const PRODUCTS = [
     description: "Sepatu lari stabilitas terbaik Asics. GEL di tumit & forefoot, teknologi 4D Guidance System, dan mesh engineered yang membuat lari jauh terasa lebih ringan dan aman untuk lutut.",
     material: "Engineered mesh · GEL cushioning", colorway: "Black / White",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("Asics Gel Kayano 32 review", "Review Asics GEL-Kayano di YouTube"),
+    ...yt("d3cxr1hbLhA", "Asics GEL-Kayano 32 Review — In-Depth"),
   },
   {
     id: 10, slug: "reebok-club-c-85-vintage", brand_slug: "reebok", brand: "Reebok",
@@ -143,7 +143,7 @@ export const PRODUCTS = [
     description: "Sneaker tennis court tahun 1985 yang abadi. Kulit putih bersih dengan sole gum vintage — pilihan cerdas untuk gaya clean minimalis ala old money yang sedang tren.",
     material: "Full leather · Gum rubber outsole", colorway: "White / Light Grey / Gum",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("Reebok Club C 85 vintage review", "Review Reebok Club C 85 di YouTube"),
+    ...yt("Qn5PsauO9-A", "Reebok Club C 85 Vintage — Review, Sizing & Outfit"),
   },
   {
     id: 11, slug: "compass-gazelle-low-black-gum", brand_slug: "compass", brand: "Compass",
@@ -155,7 +155,7 @@ export const PRODUCTS = [
     description: "Kebanggaan Indonesia! Compass Gazelle Low Black Gum — kanvas hitam dengan toe bumper gum yang ikonik. Ringan, awet, dan jadi bukti brand lokal bisa bersaing dengan global. Wajib punya!",
     material: "Canvas · Gum rubber toe bumper", colorway: "Black / Gum",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("sepatu compass gazelle low review", "Review Compass Gazelle di YouTube"),
+    ...yt("6fIMyWDHoMk", "Review Sepatu Compass Gazelle Low Black Gum"),
   },
   {
     id: 12, slug: "compass-gazelle-low-cream", brand_slug: "compass", brand: "Compass",
@@ -167,7 +167,7 @@ export const PRODUCTS = [
     description: "Varian cream yang lembut dan versatile. Mudah dipadukan dengan outfit earth-tone maupun denim biru. Kenyamanan khas Compass dengan harga yang sangat bersahabat.",
     material: "Canvas · Rubber outsole", colorway: "Cream",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("sepatu compass gazelle cream review", "Review Compass Gazelle Cream di YouTube"),
+    ...yt("GEtpF8uWkws", "Review Sepatu Compass Gazelle Low"),
   },
   {
     id: 13, slug: "ventela-public-low-natural", brand_slug: "ventela", brand: "Ventela",
@@ -179,7 +179,7 @@ export const PRODUCTS = [
     description: "Ventela Public Low warna natural — kanvas kokoh buatan Indonesia dengan sol empuk UltraLite foam. Gaya clean yang cocok untuk kampus, nongkrong, sampai semi-formal.",
     material: "Canvas duck · UltraLite foam insole", colorway: "Natural / Cream",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("sepatu ventela public low review", "Review Ventela Public di YouTube"),
+    ...yt("knMBdwSE1fc", "Ventela Public Low — On Feet Review (Bahasa Indonesia)"),
   },
   {
     id: 14, slug: "puma-rsx-alt", brand_slug: "puma", brand: "Puma",
@@ -191,7 +191,7 @@ export const PRODUCTS = [
     description: "Edisi colour block dengan permainan warna berani khas era 90-an. Bantalan tebal RSX yang nyaman dan karakter chunky yang membuat outfit sederhana langsung naik kelas.",
     material: "Mesh + synthetic · RSX cushioning", colorway: "White / Multicolor",
     sizes: DEFAULT_SIZES,
-    ...ytSearch("Puma RS-X colour block review", "Review Puma RS-X di YouTube"),
+    ...yt("bxFUslSb9A0", "Puma RS-X — Unboxing & On Foot Review"),
   },
 ];
 

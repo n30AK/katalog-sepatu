@@ -202,6 +202,11 @@ export default function App() {
           <strong>{formatIDR(p.price)}</strong>
           {discountPct(p) > 0 && <s>{formatIDR(p.original_price)}</s>}
         </div>
+        {p.video_url && (
+          <button type="button" className="card-video-btn" onClick={(e) => { e.stopPropagation(); window.open(p.video_url, "_blank", "noopener"); }}>
+            ▶ Tonton Video Review
+          </button>
+        )}
       </div>
     </article>
   );
@@ -490,9 +495,10 @@ export default function App() {
   // ── detail produk ─────────────────────────────────────────────────────────
   function DetailView({ p }) {
     const vid = youtubeId(p.video_url);
+    const [playEmbed, setPlayEmbed] = useState(false);
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
-    useEffect(() => { window.scrollTo({ top: 0 }); }, [p.id]);
+    useEffect(() => { setPlayEmbed(false); window.scrollTo({ top: 0 }); }, [p.id]);
     return (
       <section className="page detail">
         <button className="back-btn" onClick={() => { setSelected(null); document.title = "SEPATUKITA — Majalah Katalog Sepatu"; }}>← Kembali ke Katalog</button>
@@ -518,6 +524,45 @@ export default function App() {
               <strong>{formatIDR(p.price)}</strong>
               {discountPct(p) > 0 && <><s>{formatIDR(p.original_price)}</s><span className="off">HEMAT {discountPct(p)}%</span></>}
             </div>
+            {/* ── 🎬 VIDEO PRODUK: langsung di bawah harga, mudah ditemukan ── */}
+            <div className="video-section compact">
+              <h4 className="video-title">🎬 Video Review Produk</h4>
+              <p className="video-sub">{p.video_title || `Review ${p.name}`}</p>
+              {vid && !playEmbed ? (
+                <button type="button" className="video-poster" onClick={() => setPlayEmbed(true)} aria-label={`Putar video ${p.name}`}>
+                  <img src={`https://img.youtube.com/vi/${vid}/hqdefault.jpg`} alt={`Video ${p.name}`}
+                    onError={(e) => { e.currentTarget.src = p.image_url; }} />
+                  <span className="play-badge big-play">▶</span>
+                  <span className="poster-caption">Klik untuk putar video di sini</span>
+                </button>
+              ) : vid ? (
+                <>
+                  <div className="video-frame">
+                    <iframe src={`https://www.youtube-nocookie.com/embed/${vid}`} title={p.name}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
+                  </div>
+                  <div className="video-btn-row">
+                    <a className="btn-video small-btn" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka di YouTube</a>
+                    <button type="button" className="chip small-chip" onClick={() => setPlayEmbed(false)}>Tutup Pemutar</button>
+                  </div>
+                </>
+              ) : p.video_url ? (
+                <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
+                  <img src={p.image_url} alt="" />
+                  <span className="play-badge">▶</span>
+                  <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name} — buka di YouTube</small></span>
+                </a>
+              ) : (
+                <p className="hint" style={{ color: "#d9cfba" }}>Video untuk produk ini belum tersedia.</p>
+              )}
+              {p.video_url && (
+                <div className="video-link-row">
+                  <span className="video-url-label">🔗 Link video:</span>
+                  <a href={p.video_url} target="_blank" rel="noreferrer" className="video-url-text">{p.video_url}</a>
+                  <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(p.video_url); showToast("Link video disalin ✓"); } catch { showToast(p.video_url); } }}>Salin Link</button>
+                </div>
+              )}
+            </div>
             <p className="desc">{p.description}</p>
             <div className="specs">
               {p.material && <div><span>Material</span><strong>{p.material}</strong></div>}
@@ -538,28 +583,6 @@ export default function App() {
             </div>
             {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
           </div>
-        </div>
-
-        {/* ── VIDEO PRODUK ── */}
-        <div className="video-section">
-          <h3 className="section-title">🎬 Video: {p.video_title || `Review ${p.name}`}</h3>
-          {vid ? (
-            <>
-              <div className="video-frame">
-                <iframe src={`https://www.youtube-nocookie.com/embed/${vid}`} title={p.name}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
-              </div>
-              <a className="btn-video" href={p.video_url} target="_blank" rel="noreferrer">▶ Buka di YouTube</a>
-            </>
-          ) : p.video_url ? (
-            <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
-              <img src={p.image_url} alt="" />
-              <span className="play-badge">▶</span>
-              <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name} — buka di YouTube</small></span>
-            </a>
-          ) : (
-            <p className="hint">Video untuk produk ini belum tersedia.</p>
-          )}
         </div>
 
         {related.length > 0 && (
