@@ -1440,122 +1440,71 @@ export default function App() {
     };
     const buildGenPrompt = (f = form) =>
       `${brandOf(f)} ${f.name || "sneakers"} ${f.category} shoes ${f.colorway || ""}, ${STYLE_PROMPTS[genStyle] || ""}, cinematic advertising product photography, dramatic soft studio lighting, shallow depth of field, premium clean background, ultra detailed`;
-    // 🎬 Sinematik dari foto upload: latar studio lembut + grade film + vignette (canvas lokal)
-    const cinematicFromUpload = (src, seed = 0) => new Promise((resolve, reject) => {
+    // 🖼️ Rapikan bingkai foto upload TANPA mengubah produk: potong ruang kosong,
+    // posisikan di tengah, ratakan bingkai dengan warna sudut asli. Piksel produk 1:1.
+    const frameUploadedImage = (src) => new Promise((resolve, reject) => {
       const img = new Image();
       if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
       img.onload = () => {
         try {
-          const max = 1024;
-          const natW = img.naturalWidth || max, natH = img.naturalHeight || max;
-          const scale = Math.min(1, max / Math.max(natW, natH));
-          const w = Math.max(1, Math.round(natW * scale)), h = Math.max(1, Math.round(natH * scale));
-          const cx = w / 2, cy = h / 2, R = Math.max(w, h) * 0.78;
-          const base = document.createElement("canvas"); base.width = w; base.height = h;
-          const bx = base.getContext("2d");
-          const sat = 1.12 + (Math.abs(seed) % 3) * 0.05;
-          bx.filter = `brightness(1.04) contrast(1.12) saturate(${sat.toFixed(2)})`;
-          bx.drawImage(img, 0, 0, w, h);
-          bx.filter = "none";
-          bx.globalCompositeOperation = "overlay"; bx.globalAlpha = 0.16;
-          bx.fillStyle = "rgba(255,255,255,0.10)"; bx.fillRect(0, 0, w, h);
-          bx.globalAlpha = 1; bx.globalCompositeOperation = "source-over";
-          // latar lembut: blur via downscale lalu upscale
-          const t = document.createElement("canvas"); t.width = Math.max(8, Math.round(w / 10)); t.height = Math.max(8, Math.round(h / 10));
-          t.getContext("2d").drawImage(base, 0, 0, t.width, t.height);
-          const blur = document.createElement("canvas"); blur.width = w; blur.height = h;
-          const ux = blur.getContext("2d"); ux.imageSmoothingEnabled = true; ux.drawImage(t, 0, 0, w, h);
-          const out = document.createElement("canvas"); out.width = w; out.height = h;
-          const ox = out.getContext("2d"); ox.drawImage(blur, 0, 0);
-          // tengah tajam dengan masker radial (produk tetap jernih, tepi melunak)
-          const sharp = document.createElement("canvas"); sharp.width = w; sharp.height = h;
-          const sx = sharp.getContext("2d"); sx.drawImage(base, 0, 0);
-          sx.globalCompositeOperation = "destination-in";
-          const mg = sx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R);
-          mg.addColorStop(0, "rgba(0,0,0,1)"); mg.addColorStop(1, "rgba(0,0,0,0)");
-          sx.fillStyle = mg; sx.fillRect(0, 0, w, h);
-          ox.drawImage(sharp, 0, 0);
-          // grade film teal-oranye
-          ox.globalCompositeOperation = "overlay"; ox.globalAlpha = 0.20;
-          const lg = ox.createLinearGradient(0, 0, w, h);
-          lg.addColorStop(0, "rgba(20,120,130,0.55)"); lg.addColorStop(0.55, "rgba(0,0,0,0)"); lg.addColorStop(1, "rgba(255,140,40,0.45)");
-          ox.fillStyle = lg; ox.fillRect(0, 0, w, h);
-          ox.globalAlpha = 1; ox.globalCompositeOperation = "soft-light";
-          ox.fillStyle = "rgba(255,190,90,0.18)"; ox.fillRect(0, 0, w, h);
-          ox.globalCompositeOperation = "source-over";
-          // vignette sinematik
-          const vg = ox.createRadialGradient(cx, cy, R * 0.42, cx, cy, R * 1.05);
-          vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.40)");
-          ox.fillStyle = vg; ox.fillRect(0, 0, w, h);
-          // penajaman akhir
-          const sh = document.createElement("canvas"); sh.width = w; sh.height = h;
-          const shx = sh.getContext("2d"); shx.filter = "contrast(1.25)"; shx.drawImage(out, 0, 0);
-          ox.globalCompositeOperation = "overlay"; ox.globalAlpha = 0.16; ox.drawImage(sh, 0, 0);
-          ox.globalAlpha = 1; ox.globalCompositeOperation = "source-over";
-          resolve(out.toDataURL("image/jpeg", 0.92));
+          const natW = img.naturalWidth, natH = img.naturalHeight;
+          if (!natW || !natH) { reject(new Error("ukuran foto tidak terbaca")); return; }
+          const srcCanvas = document.createElement("canvas"); srcCanvas.width = natW; srcCanvas.height = natH;
+          srcCanvas.getContext("2d").drawImage(img, 0, 0);
+          // analisis ruang kosong pada salinan kecil (produk asli tidak disentuh)
+          const scaleA = Math.min(1, 256 / Math.max(natW, natH));
+          const aw = Math.max(1, Math.round(natW * scaleA)), ah = Math.max(1, Math.round(natH * scaleA));
+          const ac = document.createElement("canvas"); ac.width = aw; ac.height = ah;
+          const ax = ac.getContext("2d", { willReadFrequently: true });
+          ax.drawImage(srcCanvas, 0, 0, aw, ah);
+          const data = ax.getImageData(0, 0, aw, ah).data;
+          const px = (x, y) => { const i = (y * aw + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+          const corners = [px(0, 0), px(aw - 1, 0), px(0, ah - 1), px(aw - 1, ah - 1)];
+          const bg = corners.reduce((a, c) => [a[0] + c[0] / 4, a[1] + c[1] / 4, a[2] + c[2] / 4], [0, 0, 0]);
+          const isBg = (x, y) => { const p = px(x, y); return Math.sqrt((p[0] - bg[0]) ** 2 + (p[1] - bg[1]) ** 2 + (p[2] - bg[2]) ** 2) < 30; };
+          let minX = aw, minY = ah, maxX = -1, maxY = -1;
+          for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
+            if (!isBg(x, y)) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+          }
+          let cropX = 0, cropY = 0, cropW = natW, cropH = natH;
+          if (maxX >= 0) {
+            const inv = 1 / scaleA;
+            const padA = Math.max(2, Math.round(Math.max(maxX - minX, maxY - minY) * 0.06));
+            cropX = Math.max(0, Math.floor((minX - padA) * inv));
+            cropY = Math.max(0, Math.floor((minY - padA) * inv));
+            cropW = Math.min(natW - cropX, Math.ceil((maxX - minX + 1 + padA * 2) * inv));
+            cropH = Math.min(natH - cropY, Math.ceil((maxY - minY + 1 + padA * 2) * inv));
+          }
+          const side = Math.max(cropW, cropH);
+          const out = document.createElement("canvas"); out.width = side; out.height = side;
+          const ox = out.getContext("2d");
+          ox.fillStyle = `rgb(${Math.round(bg[0])},${Math.round(bg[1])},${Math.round(bg[2])})`;
+          ox.fillRect(0, 0, side, side);
+          ox.drawImage(srcCanvas, cropX, cropY, cropW, cropH, Math.round((side - cropW) / 2), Math.round((side - cropH) / 2), cropW, cropH);
+          resolve(out.toDataURL("image/jpeg", 0.96));
         } catch (e) { reject(e); }
       };
       img.onerror = reject;
       img.src = src;
     });
-    const avgColorOf = (src) => new Promise((res) => {
-      const im = new Image();
-      if (!src.startsWith("data:")) im.crossOrigin = "anonymous";
-      im.onload = () => {
-        try {
-          const c = document.createElement("canvas"); c.width = c.height = 24;
-          const x = c.getContext("2d"); x.drawImage(im, 0, 0, 24, 24);
-          const d = x.getImageData(0, 0, 24, 24).data;
-          let r = 0, g = 0, b = 0, n = 0;
-          for (let i = 0; i < d.length; i += 16) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-          res(n ? [r / n, g / n, b / n] : null);
-        } catch { res(null); }
-      };
-      im.onerror = () => res(null);
-      im.src = src;
-    });
-    // AI membuat gambar BARU dari foto referensi (hanya bila hasil mirip foto aslinya)
-    const tryImg2Img = async (src, prompt, seed) => {
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}&image=${encodeURIComponent(src)}`;
-      const loaded = await new Promise((res) => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
-      if (!loaded) return null;
-      try {
-        const [a, b] = await Promise.all([avgColorOf(src), avgColorOf(url)]);
-        if (a && b) {
-          const dist = Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
-          if (dist > 115) return null;
-        }
-      } catch {}
-      return url;
-    };
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
-      const prompt = buildGenPrompt(f);
       if (uploaded) {
         setGenBusy(true);
-        let publicUrl = uploaded.startsWith("http") ? uploaded : "";
-        if (!publicUrl && uploadedFileRef.current && isSupabaseConfigured) {
-          logAgent("img", "☁️ Menghubungkan foto upload ke Drive agar AI bisa membuat versi barunya…");
-          try { const up = await uploadMediaToDrive(uploadedFileRef.current); if (up?.url) publicUrl = up.url; } catch {}
-        }
-        if (publicUrl) {
-          logAgent("img", "🎬 Agen Gambar AI membuat gambar sinematik BARU dari foto upload Anda…");
-          const out = await tryImg2Img(publicUrl, prompt, seed);
-          if (out) { setGenImg(out); logAgent("img", "📸 Gambar sinematik baru dari foto Anda selesai — klik “Pakai Gambar Ini” untuk memasangnya"); return out; }
-          logAgent("img", "⚠️ Pembuatan versi AI tidak cocok dengan foto Anda — beralih ke poles sinematik dari foto itu sendiri");
-        }
+        logAgent("img", "🖼️ Agen Gambar merapikan bingkai foto Anda — produk TIDAK diubah (warna, logo, detail tetap persis), hanya ruang kosong dipotong & bingkai diratakan untuk etalase…");
         try {
-          logAgent("img", "🎬 Agen Gambar membuat versi sinematik dari foto upload Anda (latar studio lembut, grade film, vignette)…");
-          const out = await cinematicFromUpload(uploaded, seed);
+          const out = await frameUploadedImage(uploaded);
           setGenImg(out);
-          logAgent("img", "📸 Hasil sinematik dari foto Anda selesai — klik “Pakai Gambar Ini” untuk memasangnya");
+          logAgent("img", "📸 Bingkai foto selesai dirapikan — klik “Pakai Gambar Ini” untuk memasangnya");
           return out;
         } catch {
-          logAgent("img", "⚠️ Foto tidak bisa dipoles — generator membuat gambar baru dari teks produk");
+          setGenImg(uploaded);
+          logAgent("img", "📸 Foto asli dipakai apa adanya — produk tetap persis seperti foto Anda");
+          return uploaded;
         }
       }
-      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(buildGenPrompt(f))}?width=1024&height=1024&nologo=true&seed=${seed}`;
       setGenImg(url); setGenBusy(true);
       logAgent(null, "✨ Agen Gambar AI sedang melukis foto produk… (seed " + seed + ")");
       return url;
@@ -1774,8 +1723,8 @@ export default function App() {
             <div className="agent-card">
               <span className="agent-emoji">📸</span><strong>Agen Gambar</strong>
               {statusPill(agentStatus.img)}
-              <small>Generator gambar AI dari teks — dan memoles foto yang kamu upload</small>
-              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🎬 Buat Sinematik dari Foto Ini" : "✨ Generate Gambar AI"}</button>
+              <small>Rapikan bingkai foto upload tanpa mengubah produk + generator gambar AI dari teks</small>
+              <button type="button" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🖼️ Rapikan Bingkai Foto" : "✨ Generate Gambar AI"}</button>
             </div>
             <div className="agent-card">
               <span className="agent-emoji">✍️</span><strong>Agen Copywriter</strong>
@@ -1832,10 +1781,10 @@ export default function App() {
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
               </div>
               <div className="ai-row">
-                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🎬 Buat Sinematik dari Foto Ini" : "✨ Generate Gambar"}</button>
+                <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🖼️ Rapikan Bingkai Foto" : "✨ Generate Gambar"}</button>
                 <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
               </div>
-              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator akan membuat gambar sinematik BARU dari foto ini: latar studio lembut, grade film, vignette. Bila Drive terhubung, AI juga bisa membuat versi barunya. Kosongkan foto di panel upload bila ingin gambar AI murni dari teks.</p>}
+              {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — produk TIDAK akan diubah sama sekali: warna, logo, dan detail tetap persis seperti foto Anda. Generator hanya merapikan bingkainya (memotong ruang kosong, meratakan posisi & latar) agar layak tampil di etalase. Kosongkan foto bila ingin gambar AI murni dari teks.</p>}
               {genBusy && <p className="hint">⏳ AI sedang bekerja… beberapa detik ya.</p>}
               {genImg && (
                 <div className="gen-preview">
