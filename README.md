@@ -1,6 +1,6 @@
 # 👟 SEPATUKITA — Majalah Katalog Sepatu Digital
 
-> 📄 **Mencari `supabase/schema.sql`?** File itu ada di repo ini pada folder [`supabase/schema.sql`](supabase/schema.sql) (branch `arena/ab6044a0-katalog-sepatu` — bukan di `main` sebelum PR digabung). Di dalam aplikasi web, buka tab **Kelola + AI Studio** → kartu "File Supabase" untuk **menyalin / mengunduh / melihat SQL** tersebut langsung dari aplikasi.
+> 📄 **Mencari `supabase/schema.sql`?** File itu ada di repo ini pada folder [`supabase/schema.sql`](supabase/schema.sql) (branch `arena/ab6044a0-katalog-sepatu` — bukan di `main` sebelum PR digabung). File ini adalah bagian dapur (setup basis data oleh pemilik toko) dan sengaja tidak ditampilkan di dalam aplikasi.
 
 Aplikasi katalog produk sepatu bergaya **majalah**: foto produk, **harga (Rp)**, **link video per produk**, pengelompokan **merk**, **pencarian produk**, dan halaman detail produk dengan video review yang bisa langsung ditonton/di-klik.
 

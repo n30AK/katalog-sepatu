@@ -162,5 +162,11 @@ ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk 
 ok(app.includes("saveLocalBulk"), "Upload Massal punya jalur simpan lokal");
 ok(!app.includes("deteksi palet warna</small>"), "istilah palet hilang dari kartu agen");
 
+
+console.log("== Video dari Drive & dapur tersembunyi ==");
+ok(!app.includes("File Supabase:") && !app.includes("Cara kerja data"), "panel schema.sql disembunyikan dari aplikasi");
+ok(!app.includes("youtube.com/results?search_query="), "video tidak lagi diarahkan ke pencarian YouTube");
+ok(app.includes("Drive Aplikasi — Foto & Video Produk"), "video produk bersumber dari Drive Aplikasi");
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

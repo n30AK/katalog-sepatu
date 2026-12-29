@@ -904,10 +904,10 @@ export default function App() {
                 <a className="video-card" href={p.video_url} target="_blank" rel="noreferrer">
                   <img src={p.image_url} alt="" />
                   <span className="play-badge">▶</span>
-                  <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name} — buka di YouTube</small></span>
+                  <span><strong>Tonton Video Review</strong><small>{p.video_title || p.name}</small></span>
                 </a>
               ) : (
-                <p className="hint" style={{ color: "#d9cfba" }}>Video untuk produk ini belum tersedia.</p>
+                <p className="hint" style={{ color: "#d9cfba" }}>Video review produk ini sedang disiapkan — akan tampil di sini.</p>
               )}
               {p.video_url && (
                 <div className="video-link-row">
@@ -1232,7 +1232,7 @@ export default function App() {
           if (isSupabaseConfigured && item.file) { try { const up = await uploadMediaToDrive(item.file); if (up?.url) imageUrl = up.url; } catch {} }
           if (!imageUrl) imageUrl = item.preview || null;
           const caps = generateCaptions({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material, price: Number(item.price) || 0, video_url: item.video_url }, styleLabel(style));
-          const videoUrl = item.video_url || `https://www.youtube.com/results?search_query=${encodeURIComponent((brand?.name || "") + " " + item.name + " review")}`;
+          const videoUrl = item.video_url || "";
           const row = {
             name: item.name, slug: slugify(item.name) + "-" + Date.now().toString().slice(-5) + "-" + Math.floor(Math.random() * 99),
             category: item.category, price: Number(item.price) || 0, original_price: Number(item.original_price) || null,
@@ -1545,21 +1545,29 @@ export default function App() {
     };
 
     // ── 🎬 Agen Video: pastikan produk punya link video ──
-    const runVideoAgent = (f = form) => {
+    const runVideoAgent = async (f = form) => {
       runAgent("video");
-      if (f.video_url && youtubeId(f.video_url)) {
-        logAgent("video", `🎬 Agen Video: link YouTube valid (ID ${youtubeId(f.video_url)}) — akan ter-embed otomatis di halaman produk`);
+      if (f.video_url && !f.video_url.includes("youtube.com/results")) {
+        logAgent("video", youtubeId(f.video_url)
+          ? `🎬 Agen Video: link YouTube valid (ID ${youtubeId(f.video_url)}) — akan ter-embed otomatis di halaman produk`
+          : "🎬 Agen Video: video dari Drive Aplikasi tersimpan, akan tampil di halaman produk");
         return f;
       }
-      if (f.video_url) {
-        logAgent("video", "🎬 Agen Video: link video tersimpan, akan dibuka sebagai tombol tonton");
-        return f;
+      // cari berkas video produk ini di ☁️ Drive Aplikasi (folder videos/)
+      let files = driveFiles;
+      if (!files?.length) { try { files = await listDriveFiles(); } catch { files = []; } }
+      const tokens = `${brandOf(f)} ${f.name || ""}`.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+      const vids = (files || []).filter((fl) => fl.kind === "video" || /\.(mp4|webm|mov)$/i.test(fl.name || ""));
+      const match = vids.find((fl) => { const n = (fl.name || "").toLowerCase(); return tokens.length > 0 && tokens.every((t) => n.includes(t)); })
+        || vids.find((fl) => { const n = (fl.name || "").toLowerCase(); return tokens.some((t) => n.includes(t)); });
+      if (match?.url) {
+        setForm((prev) => ({ ...prev, video_url: match.url }));
+        logAgent("video", `🎬 Agen Video: video ditemukan di Drive Aplikasi — "${match.name}"`);
+        return { ...f, video_url: match.url };
       }
-      const q = `${brandOf(f)} ${f.name || "sneakers"} review on feet`;
-      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
-      setForm((prev) => ({ ...prev, video_url: url }));
-      logAgent("video", `🎬 Agen Video: membuat tautan pencarian review YouTube “${q}”`);
-      return { ...f, video_url: url };
+      if (f.video_url?.includes("youtube.com/results")) setForm((prev) => ({ ...prev, video_url: "" }));
+      logAgent("video", "🎬 Agen Video: belum ada video produk ini di ☁️ Drive Aplikasi — upload videonya di panel Drive Aplikasi dengan nama berisi merk & model (mis. “nike-dunk-review.mp4”), lalu jalankan lagi");
+      return { ...f, video_url: "" };
     };
 
     // ── 🏷️ Agen Katalog: kategori, badge, slug, kata kunci ──
@@ -1623,7 +1631,7 @@ export default function App() {
       logAgent("copy", `✍️ Agen Copywriter: ${vars.length} varian deskripsi dibuat${f1.description ? " (deskripsi Anda dipertahankan)" : ""}`);
       await sleep(450);
       // 3) Agen Video
-      const f2 = runVideoAgent(fStyled);
+      const f2 = await runVideoAgent(fStyled);
       await sleep(450);
       // 4) Agen Katalog
       const fMeta = runMetaAgent({ ...f2, description: f2.description || vars[0] });
@@ -1648,7 +1656,7 @@ export default function App() {
         brand_slug: form.brand_slug, brand: brand?.name || form.brand_slug, brand_name: brand?.name || form.brand_slug,
         name: form.name, category: form.category, price: Number(form.price), original_price: Number(form.original_price) || null,
         image_url: form.image_url, gallery: [form.image_url],
-        video_url: form.video_url || `https://www.youtube.com/results?search_query=${encodeURIComponent((brand?.name || "") + " " + form.name + " review")}`,
+        video_url: form.video_url || "",
         video_title: `Review ${form.name}`, description: form.description,
         material: form.material, colorway: form.colorway, tags,
         rating: 5.0, sold: 0, badge: form.badge || "BARU", style: detectedStyle, is_new: true, is_featured: false,
@@ -1691,14 +1699,6 @@ export default function App() {
       ls.set("sk-custom-products", ls.get("sk-custom-products", []).filter((c) => c.id !== id));
       setProducts((cur) => cur.filter((c) => c.id !== id));
       showToast("Produk dihapus dari etalase");
-    };
-
-    const copySql = async () => {
-      try {
-        const txt = await fetch(`${import.meta.env.BASE_URL}schema.sql`).then((r) => r.text());
-        await navigator.clipboard.writeText(txt);
-        showToast("✓ SQL disalin — tempel di SQL Editor Supabase lalu Run");
-      } catch { showToast("Gagal menyalin — gunakan tombol Unduh"); }
     };
 
     const statusPill = (s) =>
@@ -2009,7 +2009,7 @@ export default function App() {
             <label>Link Video (YouTube)<input value={form.video_url} onChange={set("video_url")} placeholder="https://www.youtube.com/watch?v=… — atau klik agen video" /></label>
             <label>Deskripsi<textarea value={form.description} onChange={set("description")} rows="3" placeholder="Ceritakan keunggulan sepatu ini… (atau minta Agen Copywriter)" /></label>
             <button className="btn-primary" disabled={busy}>{busy ? "Menyimpan…" : "💾 Simpan & Pasang di Etalase 🏪"}</button>
-            <p className="hint">Status database: {isSupabaseConfigured ? "🟢 Supabase terhubung" : "🟡 Mode bawaan/lokal — isi .env (VITE_SUPABASE_URL & ANON_KEY) lalu jalankan supabase/schema.sql"}. Produk dari form ini <strong>otomatis muncul paling depan di Etalase & Beranda</strong>.</p>
+            <p className="hint">Status database: {isSupabaseConfigured ? "🟢 Database terhubung" : "🟡 Mode bawaan/lokal"}. Produk dari form ini <strong>otomatis muncul paling depan di Etalase & Beranda</strong>.</p>
           </form>
           <div className="admin-info">
             <h3>📦 Produk Tambahan Anda ({custom.length}) 🏪</h3>
@@ -2021,16 +2021,6 @@ export default function App() {
                   <button type="button" onClick={() => removeCustom(p.id)}>Hapus</button>
                 </div>
               ))}
-            <h3 style={{ marginTop: 24 }}>🗄️ File Supabase: <code>supabase/schema.sql</code></h3>
-            <p className="hint">File ini <strong>ada di repo</strong> (branch <code>arena/ab6044a0-katalog-sepatu</code>, folder <code>supabase/</code>) — dan sudah disematkan ke aplikasi di bawah ini agar mudah ditemukan:</p>
-            <div className="ai-row">
-              <button type="button" className="btn-primary small" onClick={copySql}>📋 Salin SQL</button>
-              <a className="chip download-chip" href={`${import.meta.env.BASE_URL}schema.sql`} download="schema.sql">⬇ Unduh schema.sql</a>
-              <a className="chip" href={`${import.meta.env.BASE_URL}schema.sql`} target="_blank" rel="noreferrer">👁 Lihat SQL</a>
-            </div>
-            <p className="hint" style={{ marginTop: 10 }}>Cara run: Supabase Dashboard project Anda → <strong>SQL Editor</strong> → New query → tempel SQL (tombol Salin di atas) → <strong>Run</strong>. Lalu isi <code>.env</code> dengan URL + anon key.</p>
-            <h3 style={{ marginTop: 24 }}>💡 Cara kerja data</h3>
-            <p className="hint">1) Jalankan <code>supabase/schema.sql</code> sekali → tabel <code>products</code> & <code>brands</code> terisi 14 sepatu.<br />2) Isi <code>.env</code> dengan URL + anon key project.<br />3) Aplikasi (web, aplikasi Android, dan PWA) otomatis membaca katalog live dari Supabase. Ganti foto/harga/video di dashboard → langsung berubah di aplikasi & etalase.</p>
           </div>
         </div>
 
