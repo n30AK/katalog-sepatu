@@ -149,7 +149,7 @@ export default function App() {
       .replace(/\s{2,}/g, " ").trim();
     ["business", "contactPerson", "email", "hours", "paymentInfo"].forEach((key) => { if (saved[key]) saved[key] = cleanText(saved[key]); });
     if (saved.business && saved.business.length < 3) delete saved.business;
-    return { wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...saved };
+    return { wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", geminiKey: "", ...saved };
   });
   useEffect(() => ls.set("sk-config", config), [config]);
   const waNumber = (() => {
@@ -1560,11 +1560,49 @@ export default function App() {
       img.onerror = reject;
       img.src = src;
     });
+    // 🤖 AI sungguhan (Gemini): membuat gambar etalase BARU dari foto upload dengan
+    // instruksi eksplisit mempertahankan produk persis sama. Butuh kunci gratis
+    // dari Google AI Studio (diisi di Pengaturan Toko, tersimpan hanya di perangkat).
+    const geminiEditImage = async (src, prompt, key) => {
+      let dataUrl = src;
+      if (!src.startsWith("data:")) {
+        const blob = await fetch(src).then((r) => r.blob());
+        dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+      }
+      const mime = (String(dataUrl).match(/^data:([^;]+);/) || [])[1] || "image/jpeg";
+      const b64 = String(dataUrl).split(",")[1];
+      if (!b64) throw new Error("foto tidak terbaca");
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(key)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }] }),
+      });
+      if (!res.ok) throw new Error("Gemini HTTP " + res.status);
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const part = parts.find((p) => p.inlineData?.data || p.inline_data?.data);
+      const d = part?.inlineData?.data || part?.inline_data?.data;
+      if (!d) throw new Error("Gemini tidak mengembalikan gambar");
+      const m = part.inlineData?.mimeType || part.inline_data?.mime_type || "image/png";
+      return `data:${m};base64,${d}`;
+    };
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
+      const editPrompt = `Take this exact shoe product photo and create a NEW professional etalase (catalog) image from it. The product must stay 100% identical: same shape, colors, materials, logo, text, stitching and every detail — do not redesign, beautify or alter the product in any way. Only change the background and presentation: ${STYLE_PROMPTS[genStyle] || "clean seamless studio background, soft shadow, centered product photography"}. Centered composition, soft natural floor shadow, advertising quality.`;
       if (uploaded) {
         setGenBusy(true);
+        if (config.geminiKey) {
+          logAgent("img", "🤖 Agen Gambar AI (Gemini) membuat gambar etalase BARU dari foto Anda — produk diminta tetap persis sama, hanya adegan & latarnya yang baru…");
+          try {
+            const out = await geminiEditImage(uploaded, editPrompt, config.geminiKey);
+            setGenImg(out);
+            logAgent("img", "📸 Gambar etalase baru dari AI selesai — periksa baik-baik hasil produknya, lalu klik “Pakai Gambar Ini” bila tetap sama persis");
+            return out;
+          } catch (e) {
+            logAgent("img", "⚠️ AI Gemini gagal (" + e.message + ") — beralih ke latar studio otomatis dari foto Anda");
+          }
+        }
         logAgent("img", "🏪 Agen Gambar membuat LATAR STUDIO BARU dari foto Anda — produk tetap persis sama (warna, logo, detail tidak diubah), hanya latarnya yang baru…");
         try {
           const out = await studioFromUpload(uploaded, genStyle);
@@ -1865,6 +1903,7 @@ export default function App() {
                 <button type="button" className="chip" onClick={() => { const s = Math.floor(Math.random() * 99999); setGenSeed(s); generateImage(form, s); }}>🎲 Gambar Ulang</button>
               </div>
               {form.image_url && form.image_url !== "__GENERATING__" && <p className="hint">📸 Foto upload terdeteksi — generator membuat LATAR STUDIO BARU untuk etalase dari foto ini (pilih gayanya di "Gaya gambar" atas). Produknya tidak diubah sama sekali: warna, logo, dan detail tetap persis seperti foto Anda — yang baru hanya latar belakangnya. Kosongkan foto bila ingin gambar AI murni dari teks.</p>}
+              {form.image_url && form.image_url !== "__GENERATING__" && !config.geminiKey && <p className="hint">🤖 Mau AI sungguhan yang membuat adegan baru? Isi kunci Gemini gratis di Pengaturan Toko (bawah) — tanpa kunci dipakai latar studio otomatis dari foto Anda.</p>}
               {genBusy && <p className="hint">⏳ AI sedang bekerja… beberapa detik ya.</p>}
               {genImg && (
                 <div className="gen-preview">
@@ -1979,6 +2018,8 @@ export default function App() {
               <label>Gratis ongkir mulai (Rp)<input type="number" min="0" value={cfgForm.freeThreshold} onChange={(e) => setCfgForm((f) => ({ ...f, freeThreshold: e.target.value }))} /></label>
             </div>
             <label>Instruksi pembayaran (tampil setelah checkout)<textarea rows="3" value={cfgForm.paymentInfo} onChange={(e) => setCfgForm((f) => ({ ...f, paymentInfo: e.target.value }))} placeholder={"Transfer BCA 1234567890 a.n. SEPATUKITA\natau QRIS: kirim bukti via WhatsApp"} /></label>
+            <label>Kunci AI Gemini — generator gambar AI (opsional)<input type="password" value={cfgForm.geminiKey || ""} onChange={(e) => setCfgForm((f) => ({ ...f, geminiKey: e.target.value }))} placeholder="AIza… — gratis dari Google AI Studio" autoComplete="off" /></label>
+            <p className="hint" style={{ marginTop: 0 }}>Bila diisi, tombol generator membuat gambar etalase BARU sungguhan dari foto upload dengan AI Gemini (produk diminta tetap sama persis). Dapat gratis di aistudio.google.com → “Get API key”. Kunci tersimpan hanya di perangkat ini.</p>
             <button className="btn-primary small" type="submit">💾 Simpan Pengaturan</button>
             <p className="hint">Nomor WA aktif: <strong>+{waNumber}</strong>. Pengaturan tersimpan di perangkat ini (localStorage).</p>
           </form>
