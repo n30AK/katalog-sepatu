@@ -5,6 +5,8 @@ import {
 } from "./data.js";
 import { downloadInvoicePdf } from "./invoicePdf.js";
 import { downloadSalesReport } from "./reportExcel.js";
+import { recognizeBrand } from "./brandAgent.js";
+import QRCode from "qrcode";
 import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
@@ -121,6 +123,8 @@ export default function App() {
   const [coPay, setCoPay] = useState("Transfer Bank");
   const [orderDone, setOrderDone] = useState(null);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [dark, setDark] = useState(() => ls.get("sk-dark", false));
+  useEffect(() => ls.set("sk-dark", dark), [dark]);
   const [config, setConfig] = useState(() => ({ wa: "", business: "SEPATUKITA — Mojokerto, Jawa Timur", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", ...ls.get("sk-config", {}) }));
   useEffect(() => ls.set("sk-config", config), [config]);
   const waNumber = (() => {
@@ -294,6 +298,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, query, brandFilter, catFilter, priceIdx, sort, brands]);
 
+  useEffect(() => {
+    const checkHash = () => {
+      const m = location.hash.match(/#\/produk\/([\w-]+)/);
+      if (m) { const found = products.find((x) => x.slug === m[1]); if (found) setSelected(found); }
+    };
+    checkHash();
+    window.addEventListener("hashchange", checkHash);
+    return () => window.removeEventListener("hashchange", checkHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
   const featured = products.filter((p) => p.is_featured);
   const hero = featured[0] || products[0];
   const favProducts = products.filter((p) => favorites.includes(p.id));
@@ -324,9 +338,10 @@ export default function App() {
 
   const shareProduct = async (p) => {
     const text = `${p.name} — ${formatIDR(p.price)} di SEPATUKITA`;
+    const purl = p.slug ? `${location.origin}${location.pathname}#/produk/${p.slug}` : location.href;
     try {
-      if (navigator.share) await navigator.share({ title: p.name, text, url: location.href });
-      else { await navigator.clipboard.writeText(`${text} ${location.href}`); showToast("Link produk disalin ✓"); }
+      if (navigator.share) await navigator.share({ title: p.name, text, url: purl });
+      else { await navigator.clipboard.writeText(`${text} ${purl}`); showToast("Link produk disalin ✓"); }
     } catch {}
   };
 
@@ -384,7 +399,7 @@ export default function App() {
 
   // ═══════════════════════ TAMPILAN UTAMA ══════════════════════════════════
   return (
-    <div className="app">
+    <div className={`app ${dark ? "dark" : ""}`}>
       {/* Masthead majalah */}
       <header className="masthead">
         <div className="mast-top">
@@ -392,6 +407,7 @@ export default function App() {
           <span className="mast-top-right">
             {installEvt && <button className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install Aplikasi</button>}
             <button type="button" className="cart-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒{cartCount > 0 && <span className="cart-badge">{cartCount}</span>}</button>
+                        <button type="button" className="theme-btn" onClick={() => setDark((d) => !d)} aria-label="Mode gelap">{dark ? "☀️" : "🌙"}</button>
                         <span className="source-pill" title="Sumber data katalog">{source === "supabase" ? "● Supabase Live" : source === "memuat" ? "Memuat…" : "● Data Bawaan"}</span>
           </span>
         </div>
@@ -735,10 +751,17 @@ export default function App() {
     const vid = youtubeId(p.video_url);
     const driveVid = driveId(p.video_url);
     const directVid = isDirectVideo(p.video_url);
+    const productUrl = p.slug ? `${location.origin}${location.pathname}#/produk/${p.slug}` : location.href;
     const [playEmbed, setPlayEmbed] = useState(false);
+    const [showSizeGuide, setShowSizeGuide] = useState(false);
+    const [qrImg, setQrImg] = useState("");
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
-    useEffect(() => { setPlayEmbed(false); window.scrollTo({ top: 0 }); }, [p.id]);
+    useEffect(() => {
+      setPlayEmbed(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
+      QRCode.toDataURL(productUrl, { width: 260, margin: 1 }).then(setQrImg).catch(() => setQrImg(""));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [p.id]);
     return (
       <section className="page detail">
         <button className="back-btn" onClick={() => { setSelected(null); document.title = "SEPATUKITA — Majalah Katalog Sepatu"; }}>← Kembali ke Katalog</button>
@@ -827,6 +850,7 @@ export default function App() {
                 <button key={s} className={size === s ? "on" : ""} onClick={() => setSize(s)}>{s}</button>
               ))}
             </div>
+            <button type="button" className="chip small-chip size-guide-btn" onClick={() => setShowSizeGuide(true)}>📏 Panduan Ukuran (EU ↔ cm)</button>
             <div className="detail-actions">
               <button className="btn-primary grow" onClick={() => orderWA(p)}>🟢 Pesan via WhatsApp</button>
               <button className={`icon-action ${favorites.includes(p.id) ? "on" : ""}`} onClick={() => toggleFav(p.id)} aria-label="Favorit">♥</button>
@@ -834,8 +858,36 @@ export default function App() {
             </div>
             <button type="button" className="btn-cart-add" onClick={() => addToCart(p, size)}>🛒 Tambah ke Keranjang</button>
                         {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+            {qrImg && (
+              <div className="qr-card">
+                <img src={qrImg} alt="QR produk" />
+                <div>
+                  <strong>📱 QR Produk</strong>
+                  <small>Pindai dengan kamera HP untuk membuka produk ini langsung — cocok ditempel di etalase toko.</small>
+                  <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(productUrl); showToast("Link produk disalin ✓"); } catch { showToast(productUrl); } }}>Salin Link Produk</button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
+
+        {showSizeGuide && (
+          <div className="legal-overlay" onClick={() => setShowSizeGuide(false)}>
+            <div className="legal-modal size-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="legal-head"><h3>📏 Panduan Ukuran</h3><button type="button" className="clear-btn" onClick={() => setShowSizeGuide(false)}>✕</button></div>
+              <table className="size-table">
+                <thead><tr><th>EU</th><th>Panjang Kaki</th><th>US Pria</th><th>US Wanita</th></tr></thead>
+                <tbody>
+                  {[[38, "24,0 cm", "6", "7,5"], [39, "24,5 cm", "6,5", "8"], [40, "25,0 cm", "7", "8,5"], [41, "25,7 cm", "8", "9,5"], [42, "26,2 cm", "8,5", "10"], [43, "26,7 cm", "9,5", "11"], [44, "27,3 cm", "10", "11,5"], [45, "28,0 cm", "11", "12"]].map(([eu, cm, usm, usw]) => (
+                    <tr key={eu} className={size === eu ? "on" : ""}><td><strong>{eu}</strong></td><td>{cm}</td><td>{usm}</td><td>{usw}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="hint">Tips: ukur kaki pada sore hari (kaki sedikit memuai). Sisakan ruang ±0,5–1 cm di depan jempol. Jika ragu antara dua ukuran, pilih yang lebih besar — terutama untuk sepatu lari. Baris yang Anda pilih pada pemilih ukuran di halaman produk akan disorot di sini.</p>
+              <button type="button" className="btn-primary small" onClick={() => setShowSizeGuide(false)}>Tutup</button>
+            </div>
+          </div>
+        )}
 
         {related.length > 0 && (
           <>
@@ -855,7 +907,7 @@ export default function App() {
     const [dragOver, setDragOver] = useState(false);
     const [palette, setPalette] = useState([]);
     const [copyVariants, setCopyVariants] = useState([]);
-    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle" });
+    const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle" });
     const [agentLog, setAgentLog] = useState([]);
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
@@ -928,6 +980,24 @@ export default function App() {
         showToast(`📊 Excel diunduh: ${r.orders} pesanan · total ${formatIDR(r.grandTotal)}`);
         logAgent(null, `📊 Laporan Excel dibuat (${r.orders} pesanan, total ${formatIDR(r.grandTotal)})`);
       } catch (e) { showToast("Gagal membuat Excel: " + e.message); }
+    };
+    const [brandScan, setBrandScan] = useState(null);
+    const [brandBusy, setBrandBusy] = useState(false);
+    const runBrandAgent = async (f = form, useOcr = true) => {
+      runAgent("brand"); setBrandBusy(true);
+      const res = await recognizeBrand({ imageUrl: f.image_url, nameHint: `${f.name || ""} ${f.description || ""} ${f.colorway || ""}`, palette, useOcr });
+      setBrandScan(res); setBrandBusy(false);
+      if (res.candidates?.length) {
+        const top = res.candidates[0];
+        logAgent("brand", `🔎 Agen Pengenal Merk (${res.method}): ${top.name} ${top.confidence}% — ${(top.matched || []).join(", ") || "palet warna"}`);
+        if (top.confidence >= 60) {
+          setForm((prev) => ({ ...prev, brand_slug: top.slug }));
+          logAgent("brand", `✅ Merk pada form otomatis diisi: ${top.name}`);
+        }
+      } else {
+        logAgent("brand", "🔎 Agen Pengenal Merk: merk tidak dikenali dari gambar/teks ini — periksa manual");
+      }
+      return res;
     };
     const changeOrderStatus = async (order, status) => {
       const updated = orders.map((o) => (o === order || o.code === order.code ? { ...o, status } : o));
@@ -1133,7 +1203,7 @@ export default function App() {
     const runAllAgents = async () => {
       const f0 = { ...form };
       setAgentLog([]);
-      logAgent(null, "🚀 Orkestrator: menjalankan 4 agen secara berurutan…");
+      logAgent(null, "🚀 Orkestrator: menjalankan 5 agen secara berurutan…");
       // 1) Agen Gambar
       runAgent("img");
       let f1 = f0;
@@ -1152,7 +1222,10 @@ export default function App() {
         logAgent("img", "📸 Agen Gambar: tidak ada foto — membuat gambar AI (preview muncul di panel generator)");
         f1 = { ...f1, image_url: "__GENERATING__" };
       }
-      await sleep(450);
+      await sleep(300);
+      // 1b) Agen Pengenal Merk (kata kunci + palet; tanpa OCR agar pipeline tetap cepat)
+      await runBrandAgent({ ...f1, description: f1.description || "" }, false);
+      await sleep(350);
       // 2) Agen Copywriter
       const vars = genCopies(f1);
       setCopyVariants(vars);
@@ -1248,7 +1321,7 @@ export default function App() {
           <div className="ai-head">
             <div>
               <h3>🤖 AI Studio — Multi-Agen Pembuat Produk</h3>
-              <p>Empat agen bekerja berurutan seperti tim produksi: <strong>Agen Gambar</strong> membuat/menganalisis foto, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Video</strong> menyiapkan link video, <strong>Agen Katalog</strong> merapikan kategori, badge & kata kunci. Upload foto produk terbaru → agen menganalisisnya → sekali simpan, produk <strong>otomatis dipajang di Etalase</strong>.</p>
+              <p>Empat agen bekerja berurutan seperti tim produksi: <strong>Agen Gambar</strong> membuat/menganalisis foto, <strong>Agen Copywriter</strong> menulis deskripsi, <strong>Agen Video</strong> menyiapkan link video, <strong>Agen Katalog</strong> merapikan kategori, badge & kata kunci, dan <strong>Agen Pengenal Merk</strong> mengenali merk sepatu dari foto (OCR logo/teks), kata kunci, dan palet warna. Upload foto produk terbaru → agen menganalisisnya → sekali simpan, produk <strong>otomatis dipajang di Etalase</strong>.</p>
             </div>
             <button type="button" className="btn-ai-run" onClick={runAllAgents}>🚀 Jalankan Semua Agen</button>
           </div>
@@ -1276,6 +1349,12 @@ export default function App() {
               {statusPill(agentStatus.meta)}
               <small>Kategori, badge diskon, slug & kata kunci SEO</small>
               <button type="button" onClick={() => runMetaAgent()}>🏷️ Optimalkan Produk</button>
+            </div>
+            <div className="agent-card">
+              <span className="agent-emoji">🔎</span><strong>Agen Pengenal Merk</strong>
+              {statusPill(agentStatus.brand)}
+              <small>Kenali merk dari foto (OCR logo/teks) + kata kunci & palet warna</small>
+              <button type="button" onClick={() => runBrandAgent()}>🔎 Kenali Merk dari Gambar</button>
             </div>
           </div>
 
@@ -1325,6 +1404,19 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+              {brandBusy && <p className="hint">🔎 Agen Pengenal Merk sedang membaca gambar (OCR logo/teks)…</p>}
+              {brandScan && (
+                <div className="brand-scan-result">
+                  <span className="chip-label">🔎 Hasil Pengenal Merk ({brandScan.method}) — ketuk untuk memakai:</span>
+                  {brandScan.ocrText && <p className="ocr-text">Teks terdeteksi pada gambar: “{brandScan.ocrText.replace(/\s+/g, " ").slice(0, 180)}”</p>}
+                  {brandScan.candidates.length ? brandScan.candidates.map((c) => (
+                    <button key={c.slug} type="button" className="brand-candidate" onClick={() => { setForm((p2) => ({ ...p2, brand_slug: c.slug })); showToast(`Merk diisi: ${c.name} ✓`); logAgent("brand", `✅ Merk dipilih manual: ${c.name} (${c.confidence}%)`); }}>
+                      <span className="conf-bar"><i style={{ width: c.confidence + "%" }} /></span>
+                      <strong>{c.name}</strong><small>{c.confidence}% · {(c.matched || []).join(", ") || "palet warna"}</small>
+                    </button>
+                  )) : <p className="hint">Merk tidak dikenali dari gambar ini — coba foto yang lebih jelas (logo/merk terlihat) atau gambar hasil generate, lalu isi merk manual.</p>}
                 </div>
               )}
               {copyVariants.length > 0 && (

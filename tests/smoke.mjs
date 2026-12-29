@@ -1,5 +1,6 @@
 // Pengujian smoke otomatis SEPATUKITA — jalankan: node tests/smoke.mjs
 import { PRODUCTS, BRANDS, youtubeId, discountPct } from "../src/data.js";
+import { matchBrandFromText, suggestBrandsFromColors } from "../src/brandAgent.js";
 import fs from "fs";
 
 let pass = 0, fail = 0;
@@ -61,6 +62,18 @@ ok(app.includes("Unduh Laporan Excel"), "tombol laporan Excel ada");
 ok(app.includes("Drive Aplikasi"), "panel Drive Aplikasi ada");
 ok(app.includes("contactPerson"), "menu contact person ada");
 ok(app.includes("drivePreviewUrl") && app.includes("isDirectVideo"), "detail mendukung video Drive & mp4");
+
+console.log("== Agen Pengenal Merk & fitur kemudahan ==");
+ok(matchBrandFromText("NIKE AIR FORCE 1 swoosh")[0]?.slug === "nike", "OCR/teks Nike dikenali");
+ok(matchBrandFromText("adidas samba og")[0]?.slug === "adidas", "teks Adidas Samba dikenali");
+ok(matchBrandFromText("sepatu compass gazelle low black gum")[0]?.slug === "compass", "Compass Gazelle tidak tertukar Adidas");
+ok(matchBrandFromText("ventela public low")[0]?.slug === "ventela", "teks Ventela dikenali");
+ok(suggestBrandsFromColors(["#c8102e", "#eeeeee"])[0]?.slug === "converse", "palet merah menyarankan Converse");
+ok(app.includes("Agen Pengenal Merk"), "kartu Agen Pengenal Merk ada di aplikasi");
+ok(app.includes("Panduan Ukuran"), "panduan ukuran ada");
+ok(app.includes("QR Produk"), "QR produk ada");
+ok(app.includes("#/produk/"), "deep link per produk ada");
+ok(app.includes("sk-dark"), "mode gelap ada");
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
