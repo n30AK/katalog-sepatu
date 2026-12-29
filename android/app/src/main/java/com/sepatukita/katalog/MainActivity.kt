@@ -882,12 +882,25 @@ private fun saveBitmapToGallery(ctx: Context, bmp: Bitmap): Boolean {
     } catch (e: Exception) { false }
 }
 
+private fun buildImagePrompt(productName: String, scene: String): String {
+    val identity = productName.trim().ifBlank { "the shoe in the reference photo" }
+    return "Create a NEW professional etalase (catalog) product photograph of $identity, using the uploaded reference photo as the exact product.\n" +
+        "PRESERVE THE PRODUCT EXACTLY: identical shape, silhouette, proportions, colors, materials, logo, printed text, stitching, sole pattern and every small detail. It must be the same physical shoe photographed again — not redrawn, not redesigned, not beautified, not recolored.\n" +
+        "MATCH THE REFERENCE PHOTO: keep the same camera angle, shooting distance, perspective and lens feel as the uploaded photo so the product proportions stay natural and unchanged.\n" +
+        "NEW SCENE (background and presentation only): $scene.\n" +
+        "LIGHTING: soft diffused studio lighting, overall mood soft and even, true-to-life colors.\n" +
+        "COMPOSITION: square 1:1 frame, product centered and filling about 80% of the frame, fully visible with a comfortable margin, one soft natural contact shadow under the sole.\n" +
+        "QUALITY: photorealistic professional product photography, tack-sharp focus on the product, true colors, high-resolution advertising quality.\n" +
+        "DO NOT: change the product design, colors or proportions; add, remove or invent parts, logos or text; add extra shoes, people, props, packaging or watermarks; no illustration, cartoon or CGI look; never blur the product."
+}
+
 @Composable
 private fun AiStudioScreen(prefs: SharedPreferences) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(prefs.getString("gemini_key", "") ?: "") }
     var style by remember { mutableStateOf("Studio Catalog") }
+    var productName by remember { mutableStateOf("") }
     var srcBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var srcB64 by remember { mutableStateOf("") }
     var srcMime by remember { mutableStateOf("image/jpeg") }
@@ -970,6 +983,13 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 scenes.keys.forEach { sk -> ChipPill(sk, style == sk) { style = sk } }
             }
+            OutlinedTextField(
+                value = productName, onValueChange = { productName = it }, singleLine = true,
+                placeholder = { Text("Merk & model (opsional) — cth. Nike Air Force 1 Triple White") },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Prompt yang dipakai AI Studio:\n" + buildImagePrompt(productName, scenes[style] ?: ""), color = InkSoft, fontSize = 11.sp, lineHeight = 16.sp)
             Button(
                 onClick = {
                     val k = key.trim()
@@ -977,8 +997,7 @@ private fun AiStudioScreen(prefs: SharedPreferences) {
                     if (srcB64.isEmpty()) { status = "Pilih foto produk dulu ya 📸"; return@Button }
                     busy = true
                     status = "🤖 AI Gemini sedang membuat gambar etalase baru dari foto Anda…"
-                    val sceneText = scenes[style] ?: scenes["Studio Catalog"] ?: ""
-                    val prompt = "Take this exact shoe product photo and create a NEW professional etalase (catalog) image from it. The product must stay 100% identical: same shape, colors, materials, logo, text, stitching and every detail — do not redesign, beautify or alter the product in any way. Only change the background and presentation: $sceneText. Centered composition, soft natural floor shadow, advertising quality."
+                    val prompt = buildImagePrompt(productName, scenes[style] ?: scenes["Studio Catalog"] ?: "")
                     val b64 = srcB64; val mime = srcMime
                     scope.launch {
                         try {

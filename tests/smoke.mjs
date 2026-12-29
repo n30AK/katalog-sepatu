@@ -163,6 +163,8 @@ ok(app.includes("Kunci AI Gemini"), "kolom kunci Gemini di Pengaturan Toko ada")
 ok(app.includes("responseModalities"), "web meminta balasan gambar secara eksplisit");
 ok(app.includes("runGeminiKeyTest"), "tombol Tes Kunci Gemini di web ada");
 ok(app.includes("gemini-nano-banana-3") && app.includes("gemini-3.5-flash-lite"), "rantai model Nano Banana & teks baru di web");
+ok(app.includes("buildImagePrompt"), "Agen Prompt dipakai generator web");
+ok(app.includes("Buatkan Prompt dari Produk"), "pratinjau prompt bisa dibuat dari produk");
 ok(app.includes("Latar Studio Baru dari Foto"), "label Latar Studio Baru dari Foto ada");
 ok(!app.includes("tryImg2Img"), "AI img2img dibuang — produk tidak diubah AI");
 ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk mode lokal");
@@ -185,7 +187,23 @@ console.log("== AI Studio Android (Gemini di APK) ==");
 ok(kt.includes("responseModalities"), "APK meminta balasan gambar secara eksplisit");
 ok(kt.includes("testGeminiKey"), "tombol Tes Kunci Gemini di APK ada");
 ok(kt.includes("gemini-nano-banana-3") && kt.includes("gemini-3.5-flash-lite"), "rantai model Nano Banana & teks baru di APK");
+ok(kt.includes("buildImagePrompt"), "Agen Prompt dipakai generator APK");
+ok(kt.includes("PRESERVE THE PRODUCT EXACTLY"), "prompt APK memuat aturan pertahankan produk");
   ok(!kt.includes("supabase/schema.sql"), "teks dapur schema hilang dari APK");
+}
+
+
+console.log("== Agen Prompt ==");
+{
+  const { buildImagePrompt } = await import("../src/promptAgent.js");
+  const base = { brand: "Nike", name: "Air Force 1", colorway: "Triple White", category: "Lifestyle" };
+  const p1 = buildImagePrompt(base, { style: "Marketplace White", seed: 3 });
+  const p2 = buildImagePrompt(base, { style: "Studio Catalog", seed: 3 });
+  ok(p1.includes("Nike") && p1.includes("Air Force 1"), "prompt menyebut identitas produk");
+  ok(p1.includes("PRESERVE THE PRODUCT EXACTLY"), "prompt memuat aturan pertahankan produk");
+  ok(p1.includes("MATCH THE REFERENCE"), "prompt mengunci sudut kamera foto asli");
+  ok(/DO NOT:/.test(p1), "prompt memuat daftar larangan");
+  ok(p1 !== p2, "prompt berbeda per gaya gambar");
 }
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);

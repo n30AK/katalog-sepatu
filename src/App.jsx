@@ -9,6 +9,7 @@ import { recognizeBrand } from "./brandAgent.js";
 import { buildCompareQuery, internalPriceBenchmark, marketplaceLinks } from "./priceAgent.js";
 import { STYLES, classifyStyle, groupByStyle, styleLabel, styleOf as computeStyleOf } from "./styleAgent.js";
 import { generateCaptions } from "./captionAgent.js";
+import { buildImagePrompt } from "./promptAgent.js";
 import QRCode from "qrcode";
 import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
@@ -1023,6 +1024,7 @@ export default function App() {
     const [genStyle, setGenStyle] = useState("Studio Catalog");
     const [genSeed, setGenSeed] = useState(() => Math.floor(Math.random() * 99999));
     const [genImg, setGenImg] = useState("");
+    const [genPrompt, setGenPrompt] = useState("");
     const uploadedFileRef = useRef(null);
     const [genBusy, setGenBusy] = useState(false);
     const [cfgForm, setCfgForm] = useState(() => ({ ...config }));
@@ -1645,7 +1647,10 @@ export default function App() {
     const generateImage = async (f = form, seed = genSeed) => {
       runAgent("img");
       const uploaded = f.image_url && f.image_url !== "__GENERATING__" ? f.image_url : "";
-      const editPrompt = `Take this exact shoe product photo and create a NEW professional etalase (catalog) image from it. The product must stay 100% identical: same shape, colors, materials, logo, text, stitching and every detail — do not redesign, beautify or alter the product in any way. Only change the background and presentation: ${STYLE_PROMPTS[genStyle] || "clean seamless studio background, soft shadow, centered product photography"}. Centered composition, soft natural floor shadow, advertising quality.`;
+      const editPrompt = genPrompt.trim() || buildImagePrompt(
+        { name: f.name, brand: brandOf(f), category: f.category, colorway: f.colorway, material: f.material },
+        { style: genStyle, seed }
+      );
       if (uploaded) {
         setGenBusy(true);
         if (config.geminiKey) {
@@ -1953,6 +1958,14 @@ export default function App() {
                   {Object.keys(STYLE_PROMPTS).map((s) => <option key={s}>{s}</option>)}
                 </select></label>
                 <label>Seed (angka ajaib)<input type="number" value={genSeed} onChange={(e) => setGenSeed(Number(e.target.value))} /></label>
+              </div>
+              <label>✍️ Prompt gambar <small style={{ color: "var(--ink-soft)" }}>(kosong = Agen Prompt menyusun otomatis dari data produk & gaya)</small>
+                <textarea className="gen-prompt" rows="5" value={genPrompt} onChange={(e) => setGenPrompt(e.target.value)}
+                  placeholder={buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: genSeed })} />
+              </label>
+              <div className="ai-row">
+                <button type="button" className="chip small-chip" onClick={() => { setGenPrompt(buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: genSeed })); showToast("✍️ Prompt dibuat dari data produk — ubah seperlunya lalu Generate"); }}>✨ Buatkan Prompt dari Produk</button>
+                <button type="button" className="chip small-chip" onClick={() => { const sd = Math.floor(Math.random() * 99999); setGenSeed(sd); setGenPrompt(buildImagePrompt({ name: form.name, brand: brandOf(form), category: form.category, colorway: form.colorway, material: form.material }, { style: genStyle, seed: sd })); }}>🎲 Prompt Acak</button>
               </div>
               <div className="ai-row">
                 <button type="button" className="btn-primary small" onClick={() => generateImage()}>{form.image_url && form.image_url !== "__GENERATING__" ? "🏪 Latar Studio Baru dari Foto" : "✨ Generate Gambar"}</button>
