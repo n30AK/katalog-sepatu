@@ -385,7 +385,7 @@ export default function App() {
   const ProductCard = ({ p }) => (
     <article className="card" onClick={() => openProduct(p)}>
       <div className="card-img">
-        <img src={p.image_url} alt={p.name} loading="lazy" onError={(e) => (e.currentTarget.src = "/images/koleksi-dinding.jpg")} />
+        <img src={p.image_url} alt={p.name} loading="lazy" onError={(e) => (e.currentTarget.src = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg")} />
         {badgeOf(p) && <span className="badge">{badgeOf(p)}</span>}
         <button className={`fav-btn ${favorites.includes(p.id) ? "on" : ""}`} aria-label="Favorit"
           onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}>♥</button>
@@ -758,7 +758,7 @@ export default function App() {
               </div>
 
               <section className="feature-band">
-                <img src="/images/koleksi-dinding.jpg" alt="Koleksi sneakers" loading="lazy" />
+                <img src={`${import.meta.env.BASE_URL}images/koleksi-dinding.jpg`} alt="Koleksi sneakers" loading="lazy" />
                 <div>
                   <span className="issue-tag">RUBRIK · KOLEKTOR'S CORNER</span>
                   <h3>Koleksi itu bukan sekadar sepatu — ia cerita yang kamu pakai.</h3>
@@ -1630,7 +1630,7 @@ export default function App() {
 
     const copySql = async () => {
       try {
-        const txt = await fetch("/schema.sql").then((r) => r.text());
+        const txt = await fetch(`${import.meta.env.BASE_URL}schema.sql`).then((r) => r.text());
         await navigator.clipboard.writeText(txt);
         showToast("✓ SQL disalin — tempel di SQL Editor Supabase lalu Run");
       } catch { showToast("Gagal menyalin — gunakan tombol Unduh"); }
@@ -1959,8 +1959,8 @@ export default function App() {
             <p className="hint">File ini <strong>ada di repo</strong> (branch <code>arena/ab6044a0-katalog-sepatu</code>, folder <code>supabase/</code>) — dan sudah disematkan ke aplikasi di bawah ini agar mudah ditemukan:</p>
             <div className="ai-row">
               <button type="button" className="btn-primary small" onClick={copySql}>📋 Salin SQL</button>
-              <a className="chip download-chip" href="/schema.sql" download="schema.sql">⬇ Unduh schema.sql</a>
-              <a className="chip" href="/schema.sql" target="_blank" rel="noreferrer">👁 Lihat SQL</a>
+              <a className="chip download-chip" href={`${import.meta.env.BASE_URL}schema.sql`} download="schema.sql">⬇ Unduh schema.sql</a>
+              <a className="chip" href={`${import.meta.env.BASE_URL}schema.sql`} target="_blank" rel="noreferrer">👁 Lihat SQL</a>
             </div>
             <p className="hint" style={{ marginTop: 10 }}>Cara run: Supabase Dashboard project Anda → <strong>SQL Editor</strong> → New query → tempel SQL (tombol Salin di atas) → <strong>Run</strong>. Lalu isi <code>.env</code> dengan URL + anon key.</p>
             <h3 style={{ marginTop: 24 }}>💡 Cara kerja data</h3>

@@ -23,7 +23,7 @@ ok(PRODUCTS.every(p => !p.image_url.startsWith("data:")), "foto bawaan bukan dat
 console.log("== Berkas foto ada ==");
 for (const p of PRODUCTS) {
   for (const g of p.gallery || []) {
-    const f = "public" + g;
+    const f = "public/" + g.replace(/^\.?\//, "");
     ok(fs.existsSync(f), `${p.slug}: ${g}`);
   }
 }
@@ -139,6 +139,19 @@ ok(app.includes("harga tengah"), "label harga tengah dipakai");
 ok(app.includes("Upload Massal") && app.includes("processBulkFiles"), "Upload Massal ada di aplikasi");
 ok(app.includes("saveBulkAll") && app.includes("Simpan Semua ke Etalase"), "simpan massal ke etalase ada");
 ok(app.includes("Mengenali foto") && app.includes("bulk-grid"), "panel hasil massal berkelompok ada");
+
+
+console.log("== Path relatif GitHub Pages ==");
+{
+  const vc = fs.readFileSync("vite.config.js", "utf8");
+  const ix = fs.readFileSync("index.html", "utf8");
+  const mf = JSON.parse(fs.readFileSync("public/manifest.webmanifest", "utf8"));
+  ok(/base:\s*"\.\//.test(vc), "vite base relatif './'");
+  ok(ix.includes('href="manifest.webmanifest"') && !ix.includes('href="/manifest'), "manifest dirujuk relatif");
+  ok(mf.start_url === "." && mf.scope === ".", "manifest start_url/scope relatif");
+  ok(fs.existsSync(".github/workflows/deploy-pages.yml"), "workflow deploy Pages ada");
+  ok(PRODUCTS.every((p) => !p.image_url.startsWith("/")), "foto produk tidak berpath absolut");
+}
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
