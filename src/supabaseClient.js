@@ -14,15 +14,22 @@ export const supabase = isSupabaseConfigured ? createClient(url, anon) : null;
 export async function fetchProducts() {
   if (!supabase) return { products: PRODUCTS, source: "bawaan" };
   try {
-    const { data, error } = await supabase
-      .from("products")
-      .select("*, brands:brand_id(name,slug)")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(200);
-    if (error) throw error;
-    if (!data || data.length === 0) return { products: PRODUCTS, source: "bawaan" };
-    const mapped = data.map((r) => ({
+    // Muat SEMUA produk berhalaman (katalog bisa ribuan) — tanpa batas 200 lama.
+    const PAGE = 1000;
+    let all = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("products")
+        .select("*, brands:brand_id(name,slug)")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      all = all.concat(data || []);
+      if (!data || data.length < PAGE || from > 20000) break;
+    }
+    if (all.length === 0) return { products: PRODUCTS, source: "bawaan" };
+    const mapped = all.map((r) => ({
       ...r,
       brand: r.brands?.name ?? r.brand_name ?? "Lainnya",
       brand_slug: r.brands?.slug ?? r.brand_slug ?? "",
@@ -47,10 +54,19 @@ export async function fetchBrands() {
   }
 }
 
+/** Kolom products yang sah sesuai schema.sql — kolom lain dibuang agar insert tidak ditolak. */
+const PRODUCT_COLUMNS = ["brand_id", "brand_name", "name", "slug", "category", "price", "original_price", "rating", "sold", "badge", "is_featured", "is_new", "is_active", "image_url", "gallery", "description", "material", "colorway", "style", "video_url", "video_title", "sizes"];
+
 /** Simpan produk baru dari form admin mini. Mengembalikan {ok, error} */
 export async function insertProduct(row) {
   if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
-  const { error } = await supabase.from("products").insert([row]);
+  const clean = {};
+  for (const col of PRODUCT_COLUMNS) if (row[col] !== undefined) clean[col] = row[col];
+  if (clean.brand_id != null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(clean.brand_id))) clean.brand_id = null;
+  if (clean.price != null) clean.price = Number(clean.price) || 0;
+  if (clean.original_price != null) clean.original_price = Number(clean.original_price) || null;
+  if (!clean.image_url && Array.isArray(clean.gallery) && clean.gallery.length) clean.image_url = clean.gallery[0];
+  const { error } = await supabase.from("products").insert([clean]);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 

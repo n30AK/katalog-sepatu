@@ -109,8 +109,9 @@ function loadTesseract() {
     tessPromise = new Promise((resolve, reject) => {
       const sc = document.createElement("script");
       sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js";
-      sc.onload = () => resolve(window.Tesseract);
-      sc.onerror = () => { tessPromise = null; reject(new Error("CDN OCR gagal dimuat")); };
+      const timer = setTimeout(() => { tessPromise = null; reject(new Error("CDN OCR timeout")); }, 12000);
+      sc.onload = () => { clearTimeout(timer); resolve(window.Tesseract); };
+      sc.onerror = () => { clearTimeout(timer); tessPromise = null; reject(new Error("CDN OCR gagal dimuat")); };
       document.head.appendChild(sc);
     });
   }
@@ -121,7 +122,8 @@ function loadTesseract() {
 export async function ocrImageText(src) {
   try {
     const T = await loadTesseract();
-    const { data } = await T.recognize(src, "eng");
+    const timeout = new Promise((resolve) => setTimeout(() => resolve({ data: { text: "" } }), 9000));
+    const { data } = await Promise.race([T.recognize(src, "eng"), timeout]);
     return data?.text || "";
   } catch { return ""; }
 }

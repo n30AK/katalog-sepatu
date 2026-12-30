@@ -250,7 +250,8 @@ export default function App() {
       const [p, b] = await Promise.all([fetchProducts(), fetchBrands()]);
       if (!alive) return;
       const custom = ls.get("sk-custom-products", []);
-      setProducts([...custom, ...p.products]);
+      const serverSlugs = new Set(p.products.map((x) => x.slug).filter(Boolean));
+      setProducts([...custom.filter((x) => !x.slug || !serverSlugs.has(x.slug)), ...p.products]);
       setBrands(b?.length ? b : FALLBACK_BRANDS);
       setSource(p.source);
       setLoading(false);
@@ -371,11 +372,11 @@ export default function App() {
   const favProducts = products.filter((p) => favorites.includes(p.id));
   const isUpload = (p) => String(p.id).startsWith("local-");
   const etalaseProducts = [...products].sort((a, b) => {
-    const au = isUpload(a) ? 1 : 0, bu = isUpload(b) ? 1 : 0;
-    if (au !== bu) return bu - au;
     const at = Date.parse(a.uploaded_at || a.created_at || "") || 0;
     const bt = Date.parse(b.uploaded_at || b.created_at || "") || 0;
     if (at !== bt) return bt - at;
+    const au = isUpload(a) ? 1 : 0, bu = isUpload(b) ? 1 : 0;
+    if (au !== bu) return bu - au;
     const aid = isUpload(a) ? Number(String(a.id).replace("local-", "")) || 0 : 0;
     const bid = isUpload(b) ? Number(String(b.id).replace("local-", "")) || 0 : 0;
     if (aid !== bid) return bid - aid;
@@ -476,7 +477,7 @@ export default function App() {
     <div className={`app ${dark ? "dark" : ""}`}>
       {/* Masthead majalah */}
       <header className="masthead magazine-head">
-        <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
+        <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
         <div className="magazine-head-actions">
           {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
           <button type="button" className="header-add-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
@@ -1111,12 +1112,12 @@ export default function App() {
       return "Lifestyle";
     };
 
-    const analyzeBulkFile = async (file) => {
+    const analyzeBulkFile = async (file, { useOcr = true } = {}) => {
       const dataUrl = await compressFile(file);
       const pal = await analyzePalette(dataUrl);
       const hint = prettifyFileName(file.name);
       const colorway = pal.length ? [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ") : "";
-      const brandRes = await recognizeBrand({ imageUrl: dataUrl, nameHint: hint, palette: pal, useOcr: true });
+      const brandRes = await recognizeBrand({ imageUrl: dataUrl, nameHint: hint, palette: pal, useOcr });
       const top = brandRes.candidates?.[0];
       const slug = top && top.confidence >= 60 ? top.slug : (top?.slug || "");
       const brandName = brands.find((b) => b.slug === slug)?.name || top?.name || "";
@@ -1154,7 +1155,7 @@ export default function App() {
         const placeholder = placeholders[idx];
         setBulkProgress(`Mengenali foto ${idx + 1} dari ${files.length}…`);
         try {
-          const item = await analyzeBulkFile(files[idx]);
+          const item = await analyzeBulkFile(files[idx], { useOcr: files.length <= 5 });
           setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
           done++;
         } catch {
@@ -1895,7 +1896,7 @@ export default function App() {
           setBusy(false);
           setForm(init); setPalette([]); setCopyVariants([]); setVideoFileName("");
           showToast(msg);
-          if (fromSimple) { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
+          if (fromSimple) { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
         };
         const saveLocalFallback = (reason) => {
           const local = { ...finalRow, id: "local-" + Date.now() };
@@ -1929,7 +1930,7 @@ export default function App() {
       setForm(init); setPalette([]); setCopyVariants([]); setVideoFileName(""); setBusy(false);
       logAgent(null, "🏪 Produk baru dipasang di Etalase (lokal) — buka tab Etalase untuk melihatnya");
       showToast("✓ Produk baru otomatis tampil di majalah 🎉 (mode lokal)");
-      if (simpleSubmitRef.current) { simpleSubmitRef.current = false; setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
+      if (simpleSubmitRef.current) { simpleSubmitRef.current = false; setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
     };
 
     const removeCustom = (id) => {
@@ -2003,7 +2004,7 @@ export default function App() {
                   })}
                   <div className="ai-row">
                     <button type="button" className="btn-primary small" disabled={bulkBusy || included === 0} onClick={saveBulkAll}>🎉 Simpan Semua ke Majalah ({included})</button>
-                    <button type="button" className="chip" onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>📖 Lihat di Majalah</button>
+                    <button type="button" className="chip" onClick={() => { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>📖 Lihat di Majalah</button>
                     <button type="button" className="chip" disabled={bulkBusy} onClick={() => setBulkItems([])}>🧹 Bersihkan Daftar</button>
                   </div>
                 </>
@@ -2014,7 +2015,7 @@ export default function App() {
 
     return (
       <section className="page simple-admin">
-        <button type="button" className="simple-back" onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>← Kembali ke Majalah</button>
+        <button type="button" className="simple-back" onClick={() => { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>← Kembali ke Majalah</button>
         <h2 className="section-title">Tambah Sepatu ke Majalah <small>1 · 2 · 3 — selesai!</small></h2>
 
         <form className="simple-form" onSubmit={(e) => { simpleSubmitRef.current = true; submit(e); }}>

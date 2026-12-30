@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             javaScriptCanOpenWindowsAutomatically = true
             allowFileAccess = false
+            cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             allowContentAccess = true
         }
 
