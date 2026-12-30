@@ -17,7 +17,7 @@ import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const slugify = (s) =>
   String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -1199,12 +1199,19 @@ export default function App() {
       let okCount = 0, failCount = skippedNoPrice;
       const savedIds = [];
       const savedDbRows = [];
+      const pendingLocals = [];
       const saveLocalRow = (row, item, brand) => {
         const tags = [...new Set([brand?.name || item.brand_slug, item.category, item.colorway, ...item.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
         const local = { ...row, tags, brand: brand?.name || item.brand_slug || "", brand_slug: item.brand_slug || "", id: "local-" + Date.now() + "-" + okCount + "-" + Math.floor(Math.random() * 999), uploaded_at: new Date().toISOString() };
-        ls.set("sk-custom-products", [local, ...ls.get("sk-custom-products", [])]);
-        setProducts((cur) => [local, ...cur.filter((c) => c.slug !== row.slug)]);
+        pendingLocals.push(local);
         okCount++; savedIds.push(item.id);
+      };
+      const flushPendingLocals = () => {
+        if (!pendingLocals.length) return true;
+        const merged = [...pendingLocals, ...ls.get("sk-custom-products", [])];
+        const wroteOk = ls.set("sk-custom-products", merged);
+        setProducts((cur) => [...pendingLocals, ...cur.filter((c) => !pendingLocals.some((l) => l.slug === c.slug))]);
+        return wroteOk;
       };
       const buildRow = async (item) => {
         const brand = brands.find((b) => b.slug === item.brand_slug);
@@ -1258,6 +1265,7 @@ export default function App() {
       } else {
         built.forEach((x) => saveLocalRow(x.row, x.item, x.row._brand));
       }
+      const localsWroteOk = flushPendingLocals();
       if (isSupabaseConfigured && okCount) {
         let fetched = [];
         try { const np = await fetchProducts(); fetched = Array.isArray(np.products) ? np.products : []; } catch {}
@@ -1267,7 +1275,7 @@ export default function App() {
       }
       if (savedIds.length) setBulkItems((prev) => prev.map((it) => savedIds.includes(it.id) ? { ...it, status: "tersimpan", include: false, note: "✓ Tersimpan di majalah" } : it));
       setBulkBusy(false); setBulkProgress("");
-      showToast(okCount ? `🎉 ${okCount} produk tampil di majalah${failCount ? ` · ${failCount} belum (periksa foto/harga)` : ""}` : "Belum ada yang tersimpan — periksa foto & harga, lalu coba lagi");
+      showToast(okCount ? `🎉 ${okCount} produk tampil di majalah${failCount ? ` · ${failCount} belum (periksa foto/harga)` : ""}${!localsWroteOk ? " · ⚠️ penyimpanan perangkat penuh — pasang kunci Supabase agar tersimpan permanen" : ""}` : "Belum ada yang tersimpan — periksa foto & harga, lalu coba lagi");
       logAgent(null, `📦 Upload Massal selesai: ${okCount} tersimpan di majalah, ${failCount} belum`);
     };
 
@@ -1971,11 +1979,11 @@ export default function App() {
       }
       const local = { ...row, id: "local-" + Date.now() };
       const all = [local, ...ls.get("sk-custom-products", [])];
-      ls.set("sk-custom-products", all);
+      const wroteOk = ls.set("sk-custom-products", all);
       setProducts((cur) => [local, ...cur]);
       setForm(init); setPalette([]); setCopyVariants([]); setVideoFileName(""); setBusy(false);
       logAgent(null, "🏪 Produk baru dipasang di Etalase (lokal) — buka tab Etalase untuk melihatnya");
-      showToast("✓ Produk baru otomatis tampil di majalah 🎉 (mode lokal)");
+      showToast(wroteOk ? "✓ Produk baru otomatis tampil di majalah 🎉 (mode lokal)" : "✓ Produk tampil sekarang 🎉 — ⚠️ penyimpanan perangkat penuh; pasang kunci Supabase agar tersimpan permanen di semua perangkat");
       if (simpleSubmitRef.current) { simpleSubmitRef.current = false; setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
     };
 
@@ -2016,7 +2024,7 @@ export default function App() {
                       <div key={slug} className="bulk-group">
                         <h5 className="bulk-group-title">{st.emoji} {st.label} <small>{items.length} produk</small></h5>
                         <div className="bulk-grid">
-                          {items.map((it) => (
+                          {items.slice(0, 300).map((it) => (
                             <div key={it.id} className={`bulk-card ${it.status === "tersimpan" ? "saved" : ""}`}>
                               {it.preview ? <img src={it.preview} alt={it.name} className="bulk-thumb" /> : <div className="bulk-thumb placeholder">📸</div>}
                               <div className="bulk-fields">

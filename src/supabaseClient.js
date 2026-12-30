@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { PRODUCTS, BRANDS } from "./data.js";
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const anon = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const lsGet = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const url = import.meta.env.VITE_SUPABASE_URL || lsGet("sk-supabase-url");
+const anon = import.meta.env.VITE_SUPABASE_ANON_KEY || lsGet("sk-supabase-anon");
 export const isSupabaseConfigured = Boolean(url && anon && !anon.includes("ISI_"));
 
 export const supabase = isSupabaseConfigured ? createClient(url, anon) : null;
