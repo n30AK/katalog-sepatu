@@ -12,7 +12,7 @@ import { STYLES, classifyStyle, groupByStyle, styleLabel, styleOf as computeStyl
 import { generateCaptions } from "./captionAgent.js";
 import { buildImagePrompt } from "./promptAgent.js";
 import QRCode from "qrcode";
-import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
+import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, insertProductMany, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
@@ -1112,6 +1112,17 @@ export default function App() {
       return "Lifestyle";
     };
 
+    const dataUrlToFile = (dataUrl, name) => {
+      try {
+        const [head, b64] = String(dataUrl).split(",");
+        const mime = (head.match(/data:([^;]+)/) || [])[1] || "image/jpeg";
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new File([bytes], name || "produk.jpg", { type: mime });
+      } catch { return null; }
+    };
+
     const analyzeBulkFile = async (file, { useOcr = true } = {}) => {
       const dataUrl = await compressFile(file);
       const pal = await analyzePalette(dataUrl);
@@ -1150,19 +1161,26 @@ export default function App() {
         price: "", original_price: "", badge: "BARU", material: "", video_url: "", note: "⏳ Sedang dikenali…",
       }));
       setBulkItems((prev) => [...prev, ...placeholders]);
-      let done = 0, failed = 0;
-      for (let idx = 0; idx < files.length; idx++) {
-        const placeholder = placeholders[idx];
-        setBulkProgress(`Mengenali foto ${idx + 1} dari ${files.length}…`);
-        try {
-          const item = await analyzeBulkFile(files[idx], { useOcr: files.length <= 5 });
-          setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
-          done++;
-        } catch {
-          failed++;
-          setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: "⚠️ Gagal membaca foto ini" } : it)));
+      const useOcr = files.length <= 5;
+      let done = 0, failed = 0, processed = 0;
+      const queue = files.map((file, idx) => ({ file, idx }));
+      const worker = async () => {
+        while (queue.length) {
+          const { file, idx } = queue.shift();
+          const placeholder = placeholders[idx];
+          try {
+            const item = await analyzeBulkFile(file, { useOcr });
+            setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
+            done++;
+          } catch {
+            failed++;
+            setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: "⚠️ Gagal membaca foto ini" } : it)));
+          }
+          processed++;
+          setBulkProgress(`Mengenali foto ${processed} dari ${files.length}…`);
         }
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(6, files.length) }, worker));
       setBulkBusy(false); setBulkProgress("");
       showToast(failed ? `✓ ${done} foto dikenali · ${failed} gagal — periksa daftarnya di bawah` : `✓ ${done} foto dikenali & dikelompokkan — lengkapi harga lalu Simpan Semua ke Majalah`);
       logAgent(null, `📦 Upload Massal: ${done} foto dikenali (merk, model, tipe, style) & dikelompokkan${failed ? `, ${failed} gagal dibaca` : ""}`);
@@ -1172,45 +1190,73 @@ export default function App() {
     const removeBulkItem = (id) => setBulkItems((prev) => prev.filter((it) => it.id !== id));
 
     const saveBulkAll = async () => {
-      const targets = bulkItems.filter((it) => it.status === "siap" && it.include);
-      if (!targets.length) { showToast("Belum ada foto siap disimpan — upload & kenali foto dulu"); return; }
+      const allTargets = bulkItems.filter((it) => it.status === "siap" && it.include);
+      if (!allTargets.length) { showToast("Belum ada foto siap disimpan — upload & kenali foto dulu"); return; }
+      const targets = allTargets.filter((it) => Number(it.price));
+      const skippedNoPrice = allTargets.length - targets.length;
+      if (!targets.length) { showToast("Harga wajib diisi dulu untuk produk yang mau disimpan ya"); return; }
       setBulkBusy(true);
-      let okCount = 0, failCount = 0;
+      let okCount = 0, failCount = skippedNoPrice;
       const savedIds = [];
       const savedDbRows = [];
-      for (const item of targets) {
-        setBulkProgress(`Menyimpan "${item.name}" ke etalase…`);
-        try {
-          if (!Number(item.price)) { failCount++; continue; }
-          const brand = brands.find((b) => b.slug === item.brand_slug);
-          const style = item.style || classifyStyle({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material })[0]?.slug || "lifestyle";
-          let imageUrl = null;
-          if (isSupabaseConfigured && item.file) { try { const up = await uploadMediaToDrive(item.file); if (up?.url) imageUrl = up.url; } catch {} }
-          if (!imageUrl) imageUrl = item.preview || null;
-          const caps = generateCaptions({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material, price: Number(item.price) || 0, video_url: item.video_url }, styleLabel(style));
-          const videoUrl = normalizeVideoUrl(item.video_url || "");
-          const row = {
-            brand_slug: item.brand_slug || "", brand: brand?.name || item.brand_slug || "",
-            name: item.name, slug: slugify(item.name) + "-" + Date.now().toString().slice(-5) + "-" + Math.floor(Math.random() * 99),
-            category: item.category, price: Number(item.price) || 0, original_price: Number(item.original_price) || null,
-            image_url: imageUrl, gallery: imageUrl ? [imageUrl] : [],
-            video_url: videoUrl, video_title: `Review ${item.name}`,
-            description: caps.description, material: item.material, colorway: item.colorway,
-            rating: 5.0, sold: 0, badge: item.badge || "BARU", style, is_new: true, is_featured: false, is_active: true,
-            sizes: [38, 39, 40, 41, 42, 43, 44, 45], brand_id: brand?.id || null, brand_name: brand?.name || item.brand_slug || "Lainnya",
-          };
-          const saveLocalBulk = () => {
-            const tags = [...new Set([brand?.name || item.brand_slug, item.category, item.colorway, ...item.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
-            const local = { ...row, tags, id: "local-" + Date.now() + "-" + okCount, uploaded_at: new Date().toISOString() };
-            ls.set("sk-custom-products", [local, ...ls.get("sk-custom-products", [])]);
-            setProducts((cur) => [local, ...cur]);
-            okCount++; savedIds.push(item.id);
-          };
-          if (isSupabaseConfigured && imageUrl && !imageUrl.startsWith("data:")) {
-            const res = await insertProduct(row);
-            if (res.ok) { okCount++; savedIds.push(item.id); savedDbRows.push({ ...row, id: "db-" + row.slug }); } else saveLocalBulk();
-          } else saveLocalBulk();
-        } catch { failCount++; }
+      const saveLocalRow = (row, item, brand) => {
+        const tags = [...new Set([brand?.name || item.brand_slug, item.category, item.colorway, ...item.name.split(/\s+/).filter((w) => w.length > 2)].filter(Boolean))];
+        const local = { ...row, tags, brand: brand?.name || item.brand_slug || "", brand_slug: item.brand_slug || "", id: "local-" + Date.now() + "-" + okCount + "-" + Math.floor(Math.random() * 999), uploaded_at: new Date().toISOString() };
+        ls.set("sk-custom-products", [local, ...ls.get("sk-custom-products", [])]);
+        setProducts((cur) => [local, ...cur.filter((c) => c.slug !== row.slug)]);
+        okCount++; savedIds.push(item.id);
+      };
+      const buildRow = async (item) => {
+        const brand = brands.find((b) => b.slug === item.brand_slug);
+        const style = item.style || classifyStyle({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material })[0]?.slug || "lifestyle";
+        let imageUrl = null;
+        if (isSupabaseConfigured && item.preview) {
+          const f = dataUrlToFile(item.preview, (item.name || "produk") + ".jpg") || item.file;
+          if (f) { try { const up = await uploadMediaToDrive(f); if (up?.url) imageUrl = up.url; } catch {} }
+        }
+        if (!imageUrl) imageUrl = item.preview || null;
+        const caps = generateCaptions({ name: item.name, brand: brand?.name || item.brand_slug, category: item.category, colorway: item.colorway, material: item.material, price: Number(item.price) || 0, video_url: item.video_url }, styleLabel(style));
+        return {
+          brand_slug: item.brand_slug || "", brand: brand?.name || item.brand_slug || "",
+          name: item.name, slug: slugify(item.name) + "-" + Date.now().toString().slice(-5) + "-" + Math.floor(Math.random() * 99999),
+          category: item.category, price: Number(item.price) || 0, original_price: Number(item.original_price) || null,
+          image_url: imageUrl, gallery: imageUrl ? [imageUrl] : [],
+          video_url: normalizeVideoUrl(item.video_url || ""), video_title: `Review ${item.name}`,
+          description: caps.description, material: item.material, colorway: item.colorway,
+          rating: 5.0, sold: 0, badge: item.badge || "BARU", style, is_new: true, is_featured: false, is_active: true,
+          sizes: [38, 39, 40, 41, 42, 43, 44, 45], brand_id: brand?.id || null, brand_name: brand?.name || item.brand_slug || "Lainnya",
+          _brand: brand,
+        };
+      };
+      // Tahap 1: bangun baris + unggah foto terkompresi secara paralel (6 sekaligus).
+      const queue = [...targets];
+      const built = [];
+      let processed = 0;
+      const worker = async () => {
+        while (queue.length) {
+          const item = queue.shift();
+          try {
+            const row = await buildRow(item);
+            if (row.image_url) built.push({ row, item });
+            else failCount++;
+          } catch { failCount++; }
+          processed++;
+          setBulkProgress(`Menyiapkan foto ${processed} dari ${targets.length}…`);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(6, targets.length) }, worker));
+      // Tahap 2: simpan ke database per batch (atau lokal bila belum terhubung).
+      if (isSupabaseConfigured && built.length) {
+        setBulkProgress(`Menyimpan ${built.length} produk ke majalah…`);
+        const res = await insertProductMany(built.map((x) => x.row));
+        const failedSet = new Set(res.failed || []);
+        built.forEach((x, i) => {
+          if (failedSet.has(i)) { failCount++; saveLocalRow(x.row, x.item, x.row._brand); }
+          else { okCount++; savedIds.push(x.item.id); savedDbRows.push({ ...x.row, id: "db-" + x.row.slug }); }
+        });
+        if (res.error) console.warn("[SEPATUKITA] insert massal sebagian gagal:", res.error);
+      } else {
+        built.forEach((x) => saveLocalRow(x.row, x.item, x.row._brand));
       }
       if (isSupabaseConfigured && okCount) {
         let fetched = [];
@@ -1219,10 +1265,10 @@ export default function App() {
         const missing = savedDbRows.filter((r) => !fetchedSlugs.has(r.slug));
         setProducts((cur) => [...missing, ...fetched, ...cur.filter((c) => String(c.id).startsWith("local-") && !fetchedSlugs.has(c.slug) && !missing.some((m) => m.slug === c.slug))]);
       }
-      if (savedIds.length) setBulkItems((prev) => prev.map((it) => savedIds.includes(it.id) ? { ...it, status: "tersimpan", include: false, note: "✓ Tersimpan di etalase" } : it));
+      if (savedIds.length) setBulkItems((prev) => prev.map((it) => savedIds.includes(it.id) ? { ...it, status: "tersimpan", include: false, note: "✓ Tersimpan di majalah" } : it));
       setBulkBusy(false); setBulkProgress("");
-      showToast(okCount ? `🏪 ${okCount} produk tampil di majalah${failCount ? ` · ${failCount} gagal (periksa foto/harga)` : ""}` : "Belum ada yang tersimpan — periksa foto & harga, lalu coba lagi");
-      logAgent(null, `📦 Upload Massal selesai: ${okCount} tersimpan di Etalase, ${failCount} gagal`);
+      showToast(okCount ? `🎉 ${okCount} produk tampil di majalah${failCount ? ` · ${failCount} belum (periksa foto/harga)` : ""}` : "Belum ada yang tersimpan — periksa foto & harga, lalu coba lagi");
+      logAgent(null, `📦 Upload Massal selesai: ${okCount} tersimpan di majalah, ${failCount} belum`);
     };
 
     const changeOrderStatus = async (order, status) => {
@@ -1877,7 +1923,7 @@ export default function App() {
         // Bila unggahan/sinkronisasi gagal, produk tetap disimpan lokal agar SELALU tampil di majalah.
         let finalImageUrl = row.image_url;
         if (row.image_url.startsWith("data:")) {
-          const srcFile = uploadedFileRef.current;
+          const srcFile = dataUrlToFile(row.image_url, row.name + ".jpg") || uploadedFileRef.current;
           if (srcFile && srcFile.type?.startsWith("image/")) {
             try { const up = await uploadMediaToDrive(srcFile); if (up?.ok && up?.url) finalImageUrl = up.url; } catch {}
           }

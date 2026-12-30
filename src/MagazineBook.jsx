@@ -182,7 +182,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
             sepatu pilihan lengkap dengan foto, keterangan, dan video produknya. Ketuk judulnya untuk langsung melompat ke halaman itu.
           </p>
           <div className="mag-toc">
-            {products.map((p, i) => (
+            {products.slice(0, 120).map((p, i) => (
               <button key={p.id} type="button" className="mag-toc-row" onClick={() => goToPage(i + 2)}>
                 <span className="mag-toc-no">{String(i + 2).padStart(2, "0")}</span>
                 <span className="mag-toc-name"><strong>{brandNameOf(p)} {p.name}</strong><small>{p.category}{p.colorway ? ` · ${p.colorway}` : ""}</small></span>
@@ -191,7 +191,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
               </button>
             ))}
           </div>
-          <p className="mag-toc-note">📖 {products.length} sepatu dalam edisi ini — selamat membaca!</p>
+          <p className="mag-toc-note">📖 {products.length} sepatu dalam edisi ini — selamat membaca!{products.length > 120 && <> …dan {products.length - 120} lainnya 🔎 (cari lewat kotak pencarian di atas majalah)</>}</p>
           {foot}
         </div>
       );

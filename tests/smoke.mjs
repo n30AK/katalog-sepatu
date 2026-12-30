@@ -184,7 +184,7 @@ ok(app.includes("Buatkan Prompt dari Produk"), "pratinjau prompt bisa dibuat dar
 ok(app.includes("Latar Studio Baru dari Foto"), "label Latar Studio Baru dari Foto ada");
 ok(!app.includes("tryImg2Img"), "AI img2img dibuang — produk tidak diubah AI");
 ok(app.includes("imageUrl = item.preview"), "Upload Massal menyimpan foto untuk mode lokal");
-ok(app.includes("saveLocalBulk"), "Upload Massal punya jalur simpan lokal");
+ok(app.includes("saveLocalRow"), "Upload Massal punya jalur simpan lokal");
 ok(!app.includes("deteksi palet warna</small>"), "istilah palet hilang dari kartu agen");
 
 
@@ -276,6 +276,9 @@ console.log("== Majalah produk & input sederhana ==");
   ok(client.includes("PRODUCT_COLUMNS"), "simpan: kolom produk dibersihkan sesuai skema sebelum insert");
   ok(fs.readFileSync("public/sw.js", "utf8").includes("sepatukita-v3"), "cache: service worker v3 membersihkan cache lama");
   ok(app.includes('setQuery("")'), "majalah: pencarian lama direset setiap kembali dari tambah produk");
+  ok(client.includes("insertProductMany") && client.includes("tanpa join"), "muat/simpan massal: tahan gagal tanpa join + insert per batch");
+  ok(app.includes("dataUrlToFile") && app.includes("Math.min(6,"), "massal: diparalelkan 6 pekerja dengan foto terkompresi");
+  ok(book.includes("slice(0, 120)"), "majalah: daftar isi dibatasi 120 agar ringan");
   ok(app.includes("header-add-btn") && app.includes("Tambah Produk"), "input: tombol Tambah Produk jelas terlihat di header majalah");
   ok(book.includes("Tambah Produk ke Majalah"), "input: tombol tambah produk juga ada di sampul belakang majalah");
   ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");
