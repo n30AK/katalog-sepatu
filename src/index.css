@@ -592,22 +592,22 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .magazine-home { background: radial-gradient(1100px 620px at 50% -60px, #5a4230 0%, #3a2a1c 45%, #241a11 100%); border-radius: 18px; margin: 6px; padding: 14px 14px 64px; box-shadow: inset 0 0 0 2px rgba(255,247,232,.08), 0 18px 40px rgba(23,18,11,.25); position: relative; display: flex; flex-direction: column; min-height: calc(100svh - 59px); }
 .magazine-home .magazine-loading { color: #ffefcf; }
 .mag-book { position: relative; perspective: 1900px; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
-.mag-spread { container-type: inline-size; position: relative; display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 2 / 1.3; width: min(100%, calc((100svh - 132px) * 1.54), 1680px); margin: 0 auto; background: #fff8ea; border-radius: 6px 12px 12px 6px; box-shadow: 0 34px 64px rgba(0,0,0,.5), 0 10px 22px rgba(0,0,0,.4); }
+.mag-spread { container-type: inline-size; position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); aspect-ratio: 2 / 1.3; width: min(100%, calc((100svh - 132px) * 1.54), 1680px); margin: 0 auto; background: #fff8ea; border-radius: 6px 12px 12px 6px; box-shadow: 0 34px 64px rgba(0,0,0,.5), 0 10px 22px rgba(0,0,0,.4); }
 .mag-spread-single { grid-template-columns: 1fr; }
 .mag-spread-single .mag-slot { width: min(52%, 680px); margin: 0 auto; border-radius: 12px; }
 .mag-spread::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 52px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(23,18,11,.16), rgba(23,18,11,.3), rgba(23,18,11,.16), transparent); z-index: 3; pointer-events: none; }
 .mag-single { container-type: inline-size; position: relative; aspect-ratio: 3 / 4; width: min(100%, calc((100svh - 132px) * 0.72), 680px); margin: 0 auto; background: #fff8ea; border-radius: 6px 12px 12px 6px; box-shadow: 0 34px 64px rgba(0,0,0,.5), 0 10px 22px rgba(0,0,0,.4); }
-.mag-slot { container-type: inline-size; position: relative; overflow: hidden; height: 100%; min-height: 0; }
+.mag-slot { container-type: inline-size; position: relative; overflow: hidden; height: 100%; min-height: 0; min-width: 0; }
 .mag-slot-left { border-radius: 6px 0 0 6px; box-shadow: inset -18px 0 24px -18px rgba(23,18,11,.35); }
 .mag-slot-right { border-radius: 0 12px 12px 6px; box-shadow: inset 18px 0 24px -18px rgba(23,18,11,.35); }
 .mag-page { height: 100%; display: flex; flex-direction: column; padding: 4cqw; background: linear-gradient(160deg, #fffdf6 0%, #fff6e0 55%, #ffefcf 100%); color: var(--ink); overflow: hidden; position: relative; }
-.mag-page-foot { margin-top: auto; padding-top: 2.2cqw; border-top: 1px solid rgba(23,18,11,.16); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 2.5cqw; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
+.mag-page-foot { margin-top: auto; padding-top: 1.6cqw; border-top: 1px solid rgba(23,18,11,.16); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 2.5cqw; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); }
 .mag-pageno { font-family: "Fraunces", serif; font-size: 3.4cqw; color: var(--accent); min-width: 2em; text-align: center; }
 .mag-foot-left .mag-pageno:first-child { visibility: hidden; }
 .mag-foot-right .mag-pageno:last-child { visibility: hidden; }
-.mag-kicker { font-size: 2.6cqw; font-weight: 900; letter-spacing: .26em; color: var(--accent); text-transform: uppercase; margin: 0 0 1.6cqw; }
-.mag-page-title { font-family: "Fraunces", serif; font-size: 7.5cqw; font-weight: 900; line-height: 1; margin: 0 0 1.2cqw; }
-.mag-page-title::after { content: ""; display: block; width: 22cqw; height: 1.2cqw; background: var(--accent-2); border: 0.5cqw solid var(--ink); margin-top: 2cqw; }
+.mag-kicker { font-size: 2.6cqw; font-weight: 900; letter-spacing: .26em; color: var(--accent); text-transform: uppercase; margin: 0 0 1.2cqw; }
+.mag-page-title { font-family: "Fraunces", serif; font-size: 6.8cqw; font-weight: 900; line-height: 1; margin: 0 0 1.2cqw; }
+.mag-page-title::after { content: ""; display: block; width: 22cqw; height: 1.2cqw; background: var(--accent-2); border: 0.5cqw solid var(--ink); margin-top: 1.4cqw; }
 
 /* lembar yang dibalik */
 .mag-sheet { position: absolute; top: 0; bottom: 0; transform-style: preserve-3d; z-index: 5; }
@@ -662,17 +662,17 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .mag-barcode.light { background: repeating-linear-gradient(90deg, #fff 0 2px, #17120b 2px 4px, #fff 4px 5px, #17120b 5px 9px, #fff 9px 12px, #17120b 12px 14px); border-color: #fff7e8; }
 
 /* daftar isi */
-.mag-toc-greet { font-size: clamp(11px, 3.2cqw, 19px); line-height: 1.5; color: var(--ink-soft); margin: 0 0 2.6cqw; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mag-toc-greet { font-size: clamp(10.5px, 2.9cqw, 17px); line-height: 1.45; color: var(--ink-soft); margin: 0 0 2cqw; }
 .mag-toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: 5cqw; min-height: 0; }
-.mag-toc-row { display: flex; align-items: baseline; gap: 1.8cqw; background: none; border: none; border-bottom: 1px solid rgba(23,18,11,.12); padding: 1.15cqw 0.6cqw; width: 100%; text-align: left; cursor: pointer; color: var(--ink); }
+.mag-toc-row { display: flex; align-items: baseline; gap: 1.6cqw; background: none; border: none; border-bottom: 1px solid rgba(23,18,11,.12); padding: 0.85cqw 0.6cqw; width: 100%; text-align: left; cursor: pointer; color: var(--ink); }
 .mag-toc-row:hover { background: rgba(255,197,49,.18); }
-.mag-toc-no { font-family: "Fraunces", serif; font-weight: 900; font-size: clamp(11px, 3.4cqw, 20px); color: var(--accent); min-width: 6cqw; }
+.mag-toc-no { font-family: "Fraunces", serif; font-weight: 900; font-size: clamp(10px, 3cqw, 17px); color: var(--accent); min-width: 6cqw; }
 .mag-toc-name { display: flex; flex-direction: column; }
-.mag-toc-name strong { font-size: clamp(10.5px, 3.1cqw, 18px); line-height: 1.15; }
-.mag-toc-name small { font-size: clamp(9.5px, 2.5cqw, 14px); color: var(--ink-soft); font-weight: 600; }
+.mag-toc-name strong { font-size: clamp(10px, 2.8cqw, 16px); line-height: 1.15; }
+.mag-toc-name small { font-size: clamp(9px, 2.3cqw, 13px); color: var(--ink-soft); font-weight: 600; }
 .mag-toc-dots { flex: 1; border-bottom: 0.5cqw dotted rgba(23,18,11,.35); transform: translateY(-1cqw); }
-.mag-toc-price { font-weight: 900; font-size: clamp(10px, 3cqw, 17px); white-space: nowrap; }
-.mag-toc-note { font-size: clamp(10.5px, 2.9cqw, 16px); font-weight: 800; color: var(--accent); margin: 2.4cqw 0 0; }
+.mag-toc-price { font-weight: 900; font-size: clamp(9.5px, 2.7cqw, 15px); white-space: nowrap; }
+.mag-toc-note { font-size: clamp(10px, 2.6cqw, 15px); font-weight: 800; color: var(--accent); margin: 1.8cqw 0 0; }
 
 /* halaman produk */
 .mag-prod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; margin-bottom: 1.8cqw; }
