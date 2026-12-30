@@ -1,33 +1,19 @@
-const CACHE = "sepatukita-v3";
-self.addEventListener("install", (e) => { self.skipWaiting(); });
+// Service worker lama (SEPATUKITA) dimatikan PERMANEN.
+// Tugas file ini sekarang hanya: menghapus semua cache lama, melepas kendali
+// atas halaman, mendaftarkan dirinya keluar (unregister), dan memuat ulang
+// tab yang terbuka agar pengguna selalu melihat versi aplikasi terbaru dari server.
+self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
-  // Bersihkan SEMUA cache versi lama agar perangkat tidak terjebak versi aplikasi usang.
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch (err) {}
+    try { await self.registration.unregister(); } catch (err) {}
+    try {
+      const clients = await self.clients.matchAll({ type: "window" });
+      clients.forEach((c) => { try { c.navigate(c.url); } catch (err) {} });
+    } catch (err) {}
+  })());
 });
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  const url = new URL(e.request.url);
-  // Navigasi halaman: selalu versi terbaru dari server (revalidasi paksa).
-  if (e.request.mode === "navigate") {
-    e.respondWith(
-      fetch(e.request, { cache: "no-cache" }).catch(() => caches.match(e.request))
-    );
-    return;
-  }
-  // API/lintas-origin (Supabase, CDN): jangan disentuh service worker sama sekali.
-  if (url.origin !== self.location.origin) return;
-  // Aset statis satu-origin: network-first, simpan sebagai cadangan offline (bukan index.html).
-  e.respondWith(
-    fetch(e.request).then((res) => {
-      if (res.ok && !url.pathname.endsWith("index.html") && !url.pathname.endsWith("/")) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match(e.request))
-  );
-});
+self.addEventListener("fetch", () => {});

@@ -247,13 +247,35 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [p, b] = await Promise.all([fetchProducts(), fetchBrands()]);
+      const withTimeout = (promise, ms) => Promise.race([
+        promise,
+        new Promise((res) => setTimeout(() => res(null), ms)),
+      ]);
+      const applyData = (p, b) => {
+        if (!alive || !p) return;
+        const custom = ls.get("sk-custom-products", []);
+        const serverSlugs = new Set(p.products.map((x) => x.slug).filter(Boolean));
+        setProducts([...custom.filter((x) => !x.slug || !serverSlugs.has(x.slug)), ...p.products]);
+        if (b?.length) setBrands(b);
+        setSource(p.source);
+      };
+      const productsPromise = fetchProducts();
+      const brandsPromise = fetchBrands();
+      const [p, b] = await Promise.all([withTimeout(productsPromise, 4000), withTimeout(brandsPromise, 4000)]);
       if (!alive) return;
-      const custom = ls.get("sk-custom-products", []);
-      const serverSlugs = new Set(p.products.map((x) => x.slug).filter(Boolean));
-      setProducts([...custom.filter((x) => !x.slug || !serverSlugs.has(x.slug)), ...p.products]);
-      setBrands(b?.length ? b : FALLBACK_BRANDS);
-      setSource(p.source);
+      if (p) {
+        applyData(p, b?.length ? b : FALLBACK_BRANDS);
+      } else {
+        // Database/jaringan lambat: tampilkan katalog bawaan + simpanan perangkat SEGERA,
+        // lalu ganti dengan data database begitu siap di latar belakang. Majalah tidak pernah menggantung.
+        const custom = ls.get("sk-custom-products", []);
+        const seedSlugsNow = new Set(SEED_PRODUCTS.map((x) => x.slug).filter(Boolean));
+        setProducts([...custom.filter((x) => !x.slug || !seedSlugsNow.has(x.slug)), ...SEED_PRODUCTS]);
+        setBrands(FALLBACK_BRANDS);
+        setSource("bawaan");
+        productsPromise.then((pp) => applyData(pp, null)).catch(() => {});
+        brandsPromise.then((bb) => { if (alive && bb?.length) setBrands(bb); }).catch(() => {});
+      }
       setLoading(false);
     })();
     const onInstall = (e) => { e.preventDefault(); setInstallEvt(e); };

@@ -15,19 +15,6 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
-    <script>
-      if ("serviceWorker" in navigator) {
-        window.addEventListener("load", () => {
-          navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
-          let refreshing = false;
-          navigator.serviceWorker.addEventListener("controllerchange", () => {
-            if (refreshing) return;
-            refreshing = true;
-            try { if (sessionStorage.getItem("sk-sw-reloaded")) return; sessionStorage.setItem("sk-sw-reloaded", "1"); } catch (e) {}
-            window.location.reload();
-          });
-        });
-      }
-    </script>
+
   </body>
 </html>
