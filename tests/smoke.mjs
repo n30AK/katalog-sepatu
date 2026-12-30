@@ -107,7 +107,7 @@ ok(!app.includes("Bandingkan Harga di Marketplace") && !app.includes("Caption Si
 ok(!book.includes("Buka Halaman Produk") && !book.includes("mag-open-btn"), "tombol Buka Halaman Produk dihapus dari majalah");
 ok(book.includes("mag-prod-title\" onClick="), "judul produk majalah bisa diklik membuka detail");
 ok(app.includes("Agen Pembanding Harga"), "kartu agen pembanding ada di AI Studio");
-ok(app.includes("Cicilan 0%"), "info cicilan ada di detail");
+ok(!app.includes("Cicilan 0%") && !app.includes('className="installment"'), "detail TANPA baris cicilan/ongkir");
 
 
 console.log("== Agen Pengenal Style & Caption ==");
@@ -267,6 +267,8 @@ console.log("== Sumber video review & tab AI Studio ==");
 console.log("== Majalah produk & input sederhana ==");
 {
   ok(book.includes("mag-coverpage") && book.includes("mag-prodpage") && book.includes("mag-spread"), "majalah: sampul + halaman produk + bentangan dua halaman ada");
+  ok(book.includes("mag-spread-single") && !book.includes("mag-desk-empty") && !css.includes("mag-desk-empty"), "sampul depan: tak ada halaman kosong SEPATUKITA di sebelah kiri");
+  ok(book.includes("coverIdx") && book.includes("setInterval") && css.includes("magFadeIn"), "sampul: produk unggulan berganti mengikuti isi majalah");
   ok(app.includes("magazine-head-search") && !app.includes('<div className="magazine-search">'), "majalah fullscreen: pencarian menyatu di header, tak ada baris cari terpisah");
   ok(css.includes(".mag-controls { position:absolute") && css.includes("100svh"), "majalah fullscreen: kontrol melayang, buku memakai tinggi layar");
   ok(css.includes(".mag-prod-imgwrap img { width: 100%; height: 100%; object-fit: contain;"), "halaman produk: foto tampil utuh tidak terpotong");
@@ -288,7 +290,7 @@ console.log("== Majalah produk & input sederhana ==");
   ok(app.includes('setQuery("")'), "majalah: pencarian lama direset setiap kembali dari tambah produk");
   ok(client.includes("insertProductMany") && client.includes("tanpa join"), "muat/simpan massal: tahan gagal tanpa join + insert per batch");
   ok(app.includes("dataUrlToFile") && app.includes("Math.min(6,"), "massal: diparalelkan 6 pekerja dengan foto terkompresi");
-  ok(book.includes("slice(0, 120)"), "majalah: daftar isi dibatasi 120 agar ringan");
+  ok(book.includes("TOC_PER_PAGE") && book.includes("tocChunks") && !book.includes("slice(0, 120)"), "daftar isi: dipecah per halaman (16/halaman, semua produk) — tak memanjang, ribuan aman");
   ok(fs.readFileSync(".github/workflows/deploy-pages.yml", "utf8").includes("VITE_SUPABASE_ANON_KEY"), "deploy: build Pages menerima kunci Supabase dari variabel repo");
   ok(app.includes("flushPendingLocals") && app.includes("pendingLocals"), "massal lokal: tulis penyimpanan sekali di akhir, bukan per produk");
   ok(app.includes("items.slice(0, 300)"), "massal: kartu massal dibatasi per kelompok agar browser ringan");

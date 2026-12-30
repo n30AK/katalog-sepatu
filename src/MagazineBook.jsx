@@ -12,9 +12,17 @@ import { discountPct, formatIDR, videoSource } from "./data.js";
 const FALLBACK_IMG = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg";
 
 export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
-  // ── susunan halaman: [sampul, daftar isi, produk…, (penutup), sampul belakang] ──
+  // ── susunan halaman: [sampul, daftar isi… (banyak halaman bila produk ribuan), produk…, (penutup), sampul belakang] ──
+  const TOC_PER_PAGE = 16; // muat rapi satu halaman majalah; selebihnya lanjut ke halaman Daftar Isi berikutnya
   const pages = useMemo(() => {
-    const ps = [{ type: "cover" }, { type: "contents" }, ...products.map((p) => ({ type: "product", p }))];
+    const tocChunks = [];
+    for (let i = 0; i < products.length; i += TOC_PER_PAGE) tocChunks.push(products.slice(i, i + TOC_PER_PAGE));
+    if (tocChunks.length === 0) tocChunks.push([]);
+    const ps = [
+      { type: "cover" },
+      ...tocChunks.map((items, ci) => ({ type: "contents", items, part: ci + 1, parts: tocChunks.length, offset: ci * TOC_PER_PAGE })),
+      ...products.map((p) => ({ type: "product", p })),
+    ];
     if ((ps.length + 1) % 2 === 1) ps.push({ type: "closing" });
     ps.push({ type: "backcover" });
     return ps;
@@ -29,6 +37,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   const editionDate = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
   // ── keadaan buku ──
+  const [coverIdx, setCoverIdx] = useState(0); // produk unggulan di sampul — berganti mengikuti isi majalah
   const [wide, setWide] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 760 : true));
   const [sheet, setSheet] = useState(0); // mode lebar: jumlah lembar yang sudah dibalik ke kiri
   const [page, setPage] = useState(0); // mode sempit: halaman yang sedang dilihat
@@ -40,11 +49,18 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   const setSheetBoth = (v) => { sheetRef.current = v; setSheet(v); };
   const setPageBoth = (v) => { pageRef.current = v; setPage(v); };
 
-  // ganti katalog (hasil pencarian berubah) → kembali ke sampul
+  // ganti katalog (hasil pencarian berubah) → kembali ke sampul, produk sampul mulai dari yang terbaru
   useEffect(() => {
-    setSheetBoth(0); setPageBoth(0); setFlipW(null); setFlipN(null);
+    setSheetBoth(0); setPageBoth(0); setFlipW(null); setFlipN(null); setCoverIdx(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productsKey]);
+
+  // sampul: produk unggulan berganti otomatis tiap 4 detik di antara semua produk di majalah
+  useEffect(() => {
+    if (products.length < 2) return;
+    const t = setInterval(() => setCoverIdx((i) => (i + 1) % products.length), 4000);
+    return () => clearInterval(t);
+  }, [products.length]);
 
   // adaptif: lebar ↔ sempit mengikuti lebar layar, posisi halaman dipertahankan
   useEffect(() => {
@@ -140,7 +156,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
     );
 
     if (pg.type === "cover") {
-      const c = products[0];
+      const c = products.length ? products[coverIdx % products.length] : null;
       return (
         <div className="mag-page mag-coverpage magazine-cover">
           <div className="mag-cover-top">
@@ -151,7 +167,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
           <p className="mag-cover-sub">Majalah Katalog Sepatu — Semua Gaya, Semua Merk</p>
           {c && (
             <button type="button" className="mag-cover-imgwrap" onClick={() => onOpenProduct(c)}>
-              <img src={c.image_url} alt={c.name} onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
+              <img key={c.id} src={c.image_url} alt={c.name} onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
               <span className="mag-cover-headline">
                 <small>KOLEKSI TERBARU</small>
                 <strong>{brandNameOf(c)} {c.name}</strong>
@@ -176,22 +192,30 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
       return (
         <div className="mag-page mag-contentpage">
           <p className="mag-kicker">SEPATUKITA · EDISI {editionDate.toUpperCase()}</p>
-          <h3 className="mag-page-title">Daftar Isi</h3>
-          <p className="mag-toc-greet">
-            Selamat datang di majalah kami{config?.business ? `, ${config.business}` : ""}. Setiap halaman berisi satu
-            sepatu pilihan lengkap dengan foto, keterangan, dan video produknya. Ketuk judulnya untuk langsung melompat ke halaman itu.
-          </p>
+          <h3 className="mag-page-title">Daftar Isi{pg.parts > 1 && pg.part > 1 ? ` ${pg.part}` : ""}</h3>
+          {pg.part === 1 && (
+            <p className="mag-toc-greet">
+              Selamat datang di majalah kami{config?.business ? `, ${config.business}` : ""}. Setiap halaman berisi satu
+              sepatu pilihan lengkap dengan foto, keterangan, dan video produknya. Ketuk judulnya untuk langsung melompat ke halaman itu.
+            </p>
+          )}
           <div className="mag-toc">
-            {products.slice(0, 120).map((p, i) => (
-              <button key={p.id} type="button" className="mag-toc-row" onClick={() => goToPage(i + 2)}>
-                <span className="mag-toc-no">{String(i + 2).padStart(2, "0")}</span>
-                <span className="mag-toc-name"><strong>{brandNameOf(p)} {p.name}</strong><small>{p.category}{p.colorway ? ` · ${p.colorway}` : ""}</small></span>
-                <span className="mag-toc-dots" />
-                <span className="mag-toc-price">{formatIDR(p.price)}</span>
-              </button>
-            ))}
+            {pg.items.map((p, k) => {
+              const gi = pg.offset + k;
+              const target = 1 + pg.parts + gi;
+              return (
+                <button key={p.id} type="button" className="mag-toc-row" onClick={() => goToPage(target)}>
+                  <span className="mag-toc-no">{String(printedNo(target) ?? gi + 2).padStart(2, "0")}</span>
+                  <span className="mag-toc-name"><strong>{brandNameOf(p)} {p.name}</strong><small>{p.category}{p.colorway ? ` · ${p.colorway}` : ""}</small></span>
+                  <span className="mag-toc-dots" />
+                  <span className="mag-toc-price">{formatIDR(p.price)}</span>
+                </button>
+              );
+            })}
           </div>
-          <p className="mag-toc-note">📖 {products.length} sepatu dalam edisi ini — selamat membaca!{products.length > 120 && <> …dan {products.length - 120} lainnya 🔎 (cari lewat kotak pencarian di atas majalah)</>}</p>
+          {pg.part === pg.parts
+            ? <p className="mag-toc-note">📖 {products.length} sepatu dalam edisi ini — selamat membaca!</p>
+            : <p className="mag-toc-note">bersambung ke Daftar Isi berikutnya ›</p>}
           {foot}
         </div>
       );
@@ -346,13 +370,13 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
 
   return (
     <div className="mag-book mag-book-wide" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <div className="mag-spread">
-        <div className="mag-slot mag-slot-left">
-          {leftIdx != null ? renderPage(leftIdx, "left") : <div className="mag-page mag-desk-empty"><span>SEPATUKITA</span></div>}
-        </div>
-        <div className="mag-slot mag-slot-right">
-          {rightIdx != null ? renderPage(rightIdx, "right") : <div className="mag-page mag-desk-empty"><span>SEPATUKITA</span></div>}
-        </div>
+      <div className={`mag-spread${leftIdx == null || rightIdx == null ? " mag-spread-single" : ""}`}>
+        {leftIdx != null && (
+          <div className="mag-slot mag-slot-left">{renderPage(leftIdx, "left")}</div>
+        )}
+        {rightIdx != null && (
+          <div className="mag-slot mag-slot-right">{renderPage(rightIdx, "right")}</div>
+        )}
         {flipW && (
           <div key={`w${flipW.idx}${flipW.dir}`} className={`mag-sheet mag-sheet-wide ${flipW.dir}`} onAnimationEnd={commitWide}>
             <div className="mag-face front">{renderPage(flipW.idx * 2, "right")}</div>

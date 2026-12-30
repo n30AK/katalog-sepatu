@@ -852,7 +852,6 @@ export default function App() {
               <button type="button" className="btn-cart-add simple-cart" onClick={() => addToCart(p, size)}>🛒 Keranjang</button>
             </div>
             {!size && <p className="hint">Pilih ukuran dulu ya 👟</p>}
-            <p className="installment">💳 Cicilan 0%: <strong>3× {formatIDR(Math.round(p.price / 3))}</strong> · <strong>6× {formatIDR(Math.round(p.price / 6))}</strong> · <strong>12× {formatIDR(Math.round(p.price / 12))}</strong><br />🚚 Ongkir flat {formatIDR(Number(config.shippingFlat) || 0)} — <strong>GRATIS</strong> untuk pembelian ≥ {formatIDR(Number(config.freeThreshold) || 500000)}</p>
             {qrImg && (
               <div className="qr-card">
                 <img src={qrImg} alt="QR produk" />
