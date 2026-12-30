@@ -289,6 +289,7 @@ console.log("== Majalah produk & input sederhana ==");
   ok(app.includes("mirrorToLocalCustoms"), "simpan: produk sukses dicerminkan agar tampil setelah refresh");
   ok(client.includes("deleteProduct") && sql.includes("products_anon_delete"), "hapus produk: database bisa menghapus produk tambahan");
   ok(app.includes("seedSlugs"), "produk tambahan: terhitung dari database & perangkat (bukan hanya local-)");
+  ok(app.split("\n").some((l) => l.includes("from \"./supabaseClient.js\"") && l.includes("fetchProducts")), "impor: fetchProducts terdaftar di App (tidak ReferenceError)");
   ok(app.includes("header-add-btn") && app.includes("Tambah Produk"), "input: tombol Tambah Produk jelas terlihat di header majalah");
   ok(book.includes("Tambah Produk ke Majalah"), "input: tombol tambah produk juga ada di sampul belakang majalah");
   ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");

@@ -12,7 +12,7 @@ import { STYLES, classifyStyle, groupByStyle, styleLabel, styleOf as computeStyl
 import { generateCaptions } from "./captionAgent.js";
 import { buildImagePrompt } from "./promptAgent.js";
 import QRCode from "qrcode";
-import { deleteDriveFile, fetchBrands, fetchOrders, deleteProduct, insertOrder, insertProduct, insertProductMany, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
+import { deleteDriveFile, fetchBrands, fetchOrders, fetchProducts, deleteProduct, insertOrder, insertProduct, insertProductMany, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
@@ -130,7 +130,7 @@ export default function App() {
   const [orderDone, setOrderDone] = useState(null);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [dark, setDark] = useState(() => ls.get("sk-dark", false));
-  useEffect(() => ls.set("sk-dark", dark), [dark]);
+  useEffect(() => { ls.set("sk-dark", dark); }, [dark]);
   const [config, setConfig] = useState(() => {
     const saved = { ...ls.get("sk-config", {}) };
     // bersihkan nama usaha lama yang tersimpan di perangkat
@@ -153,7 +153,7 @@ export default function App() {
     if (saved.business && saved.business.length < 3) delete saved.business;
     return { wa: "", business: "SEPATUKITA Indonesia", contactPerson: "", email: "", hours: "", shippingFlat: 15000, freeThreshold: 500000, paymentInfo: "", geminiKey: "", ...saved };
   });
-  useEffect(() => ls.set("sk-config", config), [config]);
+  useEffect(() => { ls.set("sk-config", config); }, [config]);
   const waNumber = (() => {
     const d = String(config.wa || WA_NUMBER).replace(/\D/g, "");
     if (!d) return WA_NUMBER;
@@ -278,14 +278,12 @@ export default function App() {
       }
       setLoading(false);
     })();
-    const onInstall = (e) => { e.preventDefault(); setInstallEvt(e); };
-    window.addEventListener("beforeinstallprompt", onInstall);
-    return () => { alive = false; window.removeEventListener("beforeinstallprompt", onInstall); };
+    return () => { alive = false; };
   }, []);
 
-  useEffect(() => ls.set("sk-favorites", favorites), [favorites]);
-  useEffect(() => ls.set("sk-recent", recent), [recent]);
-  useEffect(() => ls.set("sk-cart", cart), [cart]);
+  useEffect(() => { ls.set("sk-favorites", favorites); }, [favorites]);
+  useEffect(() => { ls.set("sk-recent", recent); }, [recent]);
+  useEffect(() => { ls.set("sk-cart", cart); }, [cart]);
 
   const toggleFav = (id) => {
     setFavorites((f) => {
