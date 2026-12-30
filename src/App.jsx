@@ -3,6 +3,7 @@ import {
   BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
   discountPct, driveId, drivePreviewUrl, formatIDR, isDirectVideo, normalizeDriveImage, normalizeVideoUrl, videoSource, youtubeId,
 } from "./data.js";
+import { MagazineBook } from "./MagazineBook.jsx";
 import { downloadInvoicePdf } from "./invoicePdf.js";
 import { downloadSalesReport } from "./reportExcel.js";
 import { recognizeBrand } from "./brandAgent.js";
@@ -391,6 +392,14 @@ export default function App() {
     return q.split(/\s+/).every((w) => hay.includes(w));
   });
   const magazineGrid = query.trim() ? magazinePages : magazinePages.filter((p) => p.id !== magazineCover?.id);
+  const magazineCaptionOf = (p) => {
+    const manual = String(p.description || "").trim();
+    if (manual) return manual;
+    try {
+      const c = generateCaptions({ ...p, brand: brandNameOf(p) }, styleLabel(styleOfProduct(p)));
+      return String(c.whatsapp || "").replace(/\n+/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
+    } catch { return ""; }
+  };
   const recentProducts = recent.map((id) => products.find((p) => p.id === id)).filter(Boolean);
   const brandCounts = useMemo(() => {
     const m = {};
@@ -467,12 +476,9 @@ export default function App() {
     <div className={`app ${dark ? "dark" : ""}`}>
       {/* Masthead majalah */}
       <header className="masthead magazine-head">
-        <h1 className="logo" onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
+        <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
         <div className="magazine-head-actions">
-          {installEvt && <button type="button" className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Pasang</button>}
           {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
-          <button type="button" className="theme-btn" onClick={() => setDark((d) => !d)} aria-label="Mode gelap terang">{dark ? "☀️" : "🌙"}</button>
-          <button type="button" className="add-product-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
         </div>
       </header>
 
@@ -660,62 +666,30 @@ export default function App() {
           /* ─────────────── KELOLA / ADMIN MINI ─────────────── */
           <AdminStable />
         ) : (
-          /* ─────────────── MAJALAH PRODUK: sampul + halaman foto ─────────────── */
-          <>
-            <section className="magazine">
-              {magazineCover && (
-                <article className="magazine-cover" onClick={() => openProduct(magazineCover)}>
-                  <img src={magazineCover.image_url} alt={magazineCover.name}
-                    onError={(e) => { e.currentTarget.src = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg"; }} />
-                  <div className="magazine-cover-text">
-                    <span className="magazine-kicker">SEPATUKITA · MAJALAH PRODUK</span>
-                    <h2>{brandNameOf(magazineCover)} {magazineCover.name}</h2>
-                    <p>ada sepasang yang sedang menunggumu — ketuk sampul ini untuk membuka halamannya.</p>
-                    <strong className="magazine-cover-price">{formatIDR(magazineCover.price)}{discountPct(magazineCover) > 0 && <s>{formatIDR(magazineCover.original_price)}</s>}</strong>
-                  </div>
-                  {magazineCover.video_url && <span className="magazine-play">▶ Video</span>}
-                </article>
-              )}
-              <div className="magazine-search"><SearchStable big /></div>
-              {loading ? (
-                <p className="magazine-loading">Membuka majalah…</p>
-              ) : magazineGrid.length === 0 ? (
-                <div className="magazine-empty">
-                  <div className="empty-emoji">👟</div>
-                  <h3>Belum ada sepatu dengan kata itu</h3>
-                  <p>Coba kata lain, atau tampilkan semua halaman majalah.</p>
-                  <button type="button" className="btn-primary" onClick={() => setQuery("")}>Tampilkan Semua</button>
-                </div>
-              ) : (
-                <div className="magazine-grid">
-                  {magazineGrid.map((p) => (
-                    <article key={p.id} className="magazine-page" onClick={() => openProduct(p)}>
-                      <div className="magazine-page-img">
-                        <img src={p.image_url} alt={p.name} loading="lazy"
-                          onError={(e) => { e.currentTarget.src = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg"; }} />
-                        {badgeOf(p) && <span className="badge">{badgeOf(p)}</span>}
-                        {p.video_url && <span className="magazine-video-badge">▶ {videoSource(p.video_url).label}</span>}
-                      </div>
-                      <div className="magazine-page-body">
-                        <h3>{brandNameOf(p)} {p.name}</h3>
-                        {p.description && <p>{p.description}</p>}
-                        <div className="magazine-page-foot">
-                          <strong>{formatIDR(p.price)}</strong>
-                          {p.video_url && (
-                            <button type="button" className="magazine-watch"
-                              onClick={(e) => { e.stopPropagation(); window.open(videoSource(p.video_url).externalUrl || p.video_url, "_blank", "noopener"); }}>
-                              ▶ Video
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="magazine-add" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk ke Majalah</button>
-            </section>
-          </>
+          /* ─────────────── MAJALAH PRODUK: buku fisik yang halamannya bisa dibalik ─────────────── */
+          <section className="magazine magazine-home">
+            <div className="magazine-search"><SearchStable big /></div>
+            {loading ? (
+              <p className="magazine-loading">Membuka majalah…</p>
+            ) : magazinePages.length === 0 ? (
+              <div className="magazine-empty">
+                <div className="empty-emoji">👟</div>
+                <h3>Belum ada sepatu dengan kata itu</h3>
+                <p>Coba kata lain, atau tampilkan semua halaman majalah.</p>
+                <button type="button" className="btn-primary" onClick={() => setQuery("")}>Tampilkan Semua</button>
+              </div>
+            ) : (
+              <MagazineBook
+                products={magazinePages}
+                productsKey={magazinePages.map((p) => p.id).join("|")}
+                config={config}
+                captionOf={magazineCaptionOf}
+                brandNameOf={brandNameOf}
+                onOpenProduct={openProduct}
+                onLegal={(k) => setLegal(k)}
+              />
+            )}
+          </section>
         )}
       </main>
 
@@ -725,7 +699,8 @@ export default function App() {
         <p className="footer-legal">
           <button type="button" onClick={() => setLegal("privasi")}>Privasi</button><span>·</span>
           <button type="button" onClick={() => setLegal("syarat")}>Syarat</button><span>·</span>
-          <button type="button" onClick={() => setLegal("retur")}>Retur & Garansi</button>
+          <button type="button" onClick={() => setLegal("retur")}>Retur & Garansi</button><span>·</span>
+          <button type="button" className="footer-add-link" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>Tambah Produk</button>
         </p>
       </footer>
 

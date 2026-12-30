@@ -67,6 +67,8 @@ ok(client.includes("listDriveFiles"), "daftar berkas Drive ada");
 ok(client.includes("deleteDriveFile"), "hapus berkas Drive ada");
 ok(sql.includes("product_images_anon_write"), "policy storage anon-write ada");
 const app = fs.readFileSync("src/App.jsx", "utf8");
+const book = fs.readFileSync("src/MagazineBook.jsx", "utf8");
+const css = fs.readFileSync("src/index.css", "utf8");
 const readAll = ["src/App.jsx","src/index.css","src/brandAgent.js","src/styleAgent.js","src/captionAgent.js","src/priceAgent.js","src/data.js","src/supabaseClient.js","src/invoicePdf.js","src/reportExcel.js","README.md","docs/KOMERSIAL.md","supabase/schema.sql","android/app/src/main/java/com/sepatukita/katalog/MainActivity.kt"].map((f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } }).join("\n");
 ok(app.includes("InvoicePaper"), "komponen invoice (thermal/A4) ada");
 ok(app.includes("Unduh Laporan Excel"), "tombol laporan Excel ada");
@@ -143,7 +145,7 @@ ok(/add column if not exists style/.test(sql), "kolom style tersimpan di skema")
 
 
 console.log("== Teks bersih & Upload Massal ==");
-ok(app.includes("ada sepasang yang sedang menunggumu"), "hero baru tanpa daftar fitur teknis");
+ok(book.includes("ada sepasang yang sedang menunggumu"), "hero baru tanpa daftar fitur teknis");
 ok(!app.includes("foto jernih, harga dalam Rupiah"), "frasa produksi lama hilang dari hero");
 ok(!app.includes("tersimpan aman di Supabase"), "footer tanpa istilah penyimpanan teknis");
 ok(!app.includes("(OCR logo/teks)"), "istilah OCR hilang dari permukaan");
@@ -260,12 +262,16 @@ console.log("== Sumber video review & tab AI Studio ==");
 
 console.log("== Majalah produk & input sederhana ==");
 {
-  ok(app.includes("magazine-cover") && app.includes("magazine-grid"), "majalah: sampul + halaman produk besar tampil di beranda");
+  ok(book.includes("mag-coverpage") && book.includes("mag-prodpage") && book.includes("mag-spread"), "majalah: sampul + halaman produk + bentangan dua halaman ada");
   ok(!app.includes("bottomnav"), "majalah: navigasi bawah yang membingungkan dihapus");
   ok(app.includes("Tambah Sepatu ke Majalah") && app.includes("simple-form"), "input: formulir tiga langkah untuk anak SD ada");
   ok(app.includes("Tampilkan di Majalah!"), "input: tombol simpan satu langkah ada");
   ok(app.includes("Pengaturan Lanjutan (AI Studio, Pesanan, Toko)"), "input: fitur lanjutan tersembunyi di balik satu tombol");
-  ok(app.includes("add-product-btn"), "majalah: tombol Tambah Produk selalu terlihat");
+  ok(!app.includes("add-product-btn") && !app.includes("magazine-add") && !app.includes("⬇ Pasang"), "majalah: tombol Pasang/Tambah Produk disembunyikan dari halaman majalah");
+  ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");
+  ok(book.includes("mag-sheet-wide") && book.includes("onTouchStart") && css.includes("magFlipNext") && css.includes("rotateY"), "majalah: halaman bisa dibalik (animasi 3D + geser jempol)");
+  ok(book.includes("mag-backcover") && book.includes("mag-coverpage"), "majalah: ada sampul depan & sampul belakang");
+  ok(book.includes("captionOf") && book.includes("Tonton Video Produk"), "majalah: keterangan produk (manual/caption AI) + tombol video di tiap halaman");
 }
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
