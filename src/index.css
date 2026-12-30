@@ -533,3 +533,67 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
   .studio-tab { padding: 8px 11px; font-size: 12.5px; }
   .video-frame.tiktok { padding-top: 150%; }
 }
+
+/* ── Majalah produk murni + input sederhana ── */
+.magazine-head { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; padding:10px 18px; }
+.magazine-head .logo { font-size:clamp(28px,5vw,44px); margin:0; }
+.magazine-head-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.icon-head-btn { background:#fff; border:2px solid var(--ink); border-radius:999px; padding:8px 14px; font-weight:800; font-size:14px; }
+.add-product-btn { background:var(--accent); color:#fff; border:2.5px solid var(--ink); border-radius:999px; padding:10px 18px; font-weight:900; font-size:15px; box-shadow:3px 3px 0 var(--ink); }
+.add-product-btn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+.magazine { max-width:1180px; margin:0 auto; padding:18px 18px 30px; }
+.magazine-cover { position:relative; border:3px solid var(--ink); border-radius:10px; overflow:hidden; cursor:pointer; background:#fff; box-shadow:8px 10px 0 var(--ink); margin-bottom:18px; }
+.magazine-cover img { width:100%; aspect-ratio:16/9; object-fit:cover; }
+.magazine-cover-text { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(transparent, rgba(10,8,4,.88)); color:#fff; padding:70px 20px 18px; }
+.magazine-kicker { font-size:11px; letter-spacing:.3em; font-weight:900; color:var(--accent-2); }
+.magazine-cover-text h2 { font-family:"Fraunces",serif; font-size:clamp(30px,5vw,56px); line-height:1.02; margin:6px 0; }
+.magazine-cover-text p { margin:0 0 8px; font-size:16px; opacity:.92; }
+.magazine-cover-price { font-size:clamp(20px,3vw,30px); font-weight:900; color:var(--accent-2); }
+.magazine-cover-price s { color:#ccc; font-size:.7em; margin-left:8px; }
+.magazine-play { position:absolute; top:14px; right:14px; background:var(--accent); color:#fff; border:2px solid var(--ink); border-radius:999px; padding:6px 14px; font-weight:900; font-size:13px; }
+.magazine-search { margin:6px 0 18px; }
+.magazine-loading, .magazine-empty { text-align:center; padding:36px 10px; }
+.empty-emoji { font-size:52px; }
+.magazine-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+.magazine-page { background:#fff; border:2.5px solid var(--ink); border-radius:8px; overflow:hidden; cursor:pointer; box-shadow:5px 6px 0 var(--ink); transition:transform .18s, box-shadow .18s; }
+.magazine-page:hover { transform:translateY(-4px); box-shadow:8px 10px 0 var(--ink); }
+.magazine-page-img { position:relative; background:#f3ead8; }
+.magazine-page-img img { width:100%; aspect-ratio:4/3; object-fit:cover; }
+.magazine-video-badge { position:absolute; right:10px; bottom:10px; background:var(--ink); color:var(--accent-2); border-radius:999px; padding:4px 10px; font-size:11px; font-weight:900; }
+.magazine-page-body { padding:14px 16px 16px; }
+.magazine-page-body h3 { font-family:"Fraunces",serif; font-size:20px; margin:0 0 6px; line-height:1.15; }
+.magazine-page-body p { margin:0 0 10px; color:var(--ink-soft); font-size:14px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.magazine-page-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.magazine-page-foot strong { font-size:18px; }
+.magazine-watch { background:var(--accent-2); border:2px solid var(--ink); border-radius:999px; padding:7px 14px; font-weight:900; font-size:13px; }
+.magazine-add { display:block; width:100%; margin-top:22px; background:var(--ink); color:var(--paper); border:2.5px solid var(--ink); border-radius:14px; padding:16px; font-weight:900; font-size:17px; }
+.magazine-footer { text-align:center; padding:22px 18px 34px; }
+.detail-brand { font-weight:800; color:var(--accent); letter-spacing:.04em; text-transform:uppercase; font-size:13px; margin:0 0 4px; }
+.detail-specs-line { color:var(--ink-soft); font-weight:600; margin:8px 0 0; }
+.simple-actions { gap:12px; }
+.simple-actions .grow { flex:1; }
+.simple-cart { background:#fff; border:2.5px solid var(--ink); border-radius:12px; padding:12px 18px; font-weight:900; font-size:15px; }
+.detail-more { margin-top:18px; border:2px dashed var(--ink); border-radius:14px; padding:12px 16px; background:#fffdf6; }
+.detail-more summary { font-weight:900; cursor:pointer; font-size:15px; }
+.simple-back { background:#fff; border:2px solid var(--ink); border-radius:999px; padding:9px 16px; font-weight:800; margin-bottom:12px; }
+.simple-form { display:flex; flex-direction:column; gap:16px; margin-bottom:16px; }
+.simple-step { display:flex; gap:14px; align-items:flex-start; background:#fff; border:2.5px solid var(--ink); border-radius:16px; padding:18px; box-shadow:5px 5px 0 var(--ink); }
+.simple-step-no { flex:0 0 auto; width:44px; height:44px; border-radius:50%; background:var(--accent); color:#fff; border:2.5px solid var(--ink); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:20px; }
+.simple-step-body { flex:1; min-width:0; }
+.simple-step-body > strong { font-size:18px; display:block; margin-bottom:10px; }
+.simple-photo-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+.simple-photo-thumb { width:110px; height:110px; object-fit:cover; border:2.5px solid var(--ink); border-radius:12px; }
+.large-btn { padding:16px 22px; font-size:17px; border-radius:14px; }
+.huge-btn { padding:18px 26px; font-size:19px; border-radius:14px; width:100%; max-width:520px; }
+.simple-fields { display:flex; flex-direction:column; gap:12px; }
+.simple-fields label { display:flex; flex-direction:column; gap:6px; font-weight:800; font-size:15px; }
+.simple-fields input, .simple-fields textarea { border:2.5px solid var(--ink); border-radius:12px; padding:14px 16px; font-size:17px; font-family:inherit; width:100%; background:#fff; }
+.advanced-toggle { margin:6px 0 18px; text-align:center; }
+@media (max-width: 900px) { .magazine-grid { grid-template-columns:repeat(2,1fr); } }
+@media (max-width: 560px) {
+  .magazine-grid { grid-template-columns:1fr; }
+  .magazine-cover img { aspect-ratio:4/5; }
+  .magazine-head { flex-direction:column; text-align:center; }
+  .magazine-head-actions { justify-content:center; }
+  .simple-step { padding:14px; }
+}

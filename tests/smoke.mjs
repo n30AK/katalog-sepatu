@@ -257,5 +257,16 @@ console.log("== Sumber video review & tab AI Studio ==");
   ok(app.includes("copyText"), "salin teks memakai helper tahan WebView");
 }
 
+
+console.log("== Majalah produk & input sederhana ==");
+{
+  ok(app.includes("magazine-cover") && app.includes("magazine-grid"), "majalah: sampul + halaman produk besar tampil di beranda");
+  ok(!app.includes("bottomnav"), "majalah: navigasi bawah yang membingungkan dihapus");
+  ok(app.includes("Tambah Sepatu ke Majalah") && app.includes("simple-form"), "input: formulir tiga langkah untuk anak SD ada");
+  ok(app.includes("Tampilkan di Majalah!"), "input: tombol simpan satu langkah ada");
+  ok(app.includes("Pengaturan Lanjutan (AI Studio, Pesanan, Toko)"), "input: fitur lanjutan tersembunyi di balik satu tombol");
+  ok(app.includes("add-product-btn"), "majalah: tombol Tambah Produk selalu terlihat");
+}
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

@@ -383,6 +383,14 @@ export default function App() {
   const etalaseSpot = etalaseProducts[0];
   const etalaseVisible = etalaseProducts.filter((p) => (brandFilter === "Semua" || brandNameOf(p) === brandFilter) && (styleFilter === "Semua" || styleOfProduct(p) === styleFilter));
   const uploadCount = products.filter(isUpload).length;
+  const magazineCover = etalaseSpot;
+  const magazinePages = etalaseProducts.filter((p) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    const hay = `${p.name} ${brandNameOf(p)} ${p.category} ${p.colorway || ""} ${p.description || ""}`.toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  });
+  const magazineGrid = query.trim() ? magazinePages : magazinePages.filter((p) => p.id !== magazineCover?.id);
   const recentProducts = recent.map((id) => products.find((p) => p.id === id)).filter(Boolean);
   const brandCounts = useMemo(() => {
     const m = {};
@@ -458,30 +466,15 @@ export default function App() {
   return (
     <div className={`app ${dark ? "dark" : ""}`}>
       {/* Masthead majalah */}
-      <header className="masthead">
-        <div className="mast-top">
-          <span>Edisi № 29 · {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
-          <span className="mast-top-right">
-            {installEvt && <button className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install Aplikasi</button>}
-            <button type="button" className="cart-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒{cartCount > 0 && <span className="cart-badge">{cartCount}</span>}</button>
-                        <button type="button" className="theme-btn" onClick={() => setDark((d) => !d)} aria-label="Mode gelap">{dark ? "☀️" : "🌙"}</button>
-                        <span className="source-pill" title="Sumber data katalog">{source === "supabase" ? "● Katalog Terbaru" : source === "memuat" ? "Memuat…" : "● Katalog Pilihan"}</span>
-          </span>
+      <header className="masthead magazine-head">
+        <h1 className="logo" onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
+        <div className="magazine-head-actions">
+          {installEvt && <button type="button" className="install-btn" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Pasang</button>}
+          {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
+          <button type="button" className="theme-btn" onClick={() => setDark((d) => !d)} aria-label="Mode gelap terang">{dark ? "☀️" : "🌙"}</button>
+          <button type="button" className="add-product-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
         </div>
-        <h1 className="logo" onClick={() => { setTab("home"); setSelected(null); }}>SEPATU<span>KITA</span></h1>
-        <p className="tagline">MAJALAH KATALOG SEPATU DIGITAL — foto · harga · video review · semua merk</p>
-        <nav className="topnav">
-          {[["home", "Beranda"], ["etalase", "🏪 Etalase"], ["cari", "Cari Produk"], ["favorit", `Favorit (${favorites.length})`], ["kelola", "Kelola + AI Studio"], ["keranjang", `Keranjang (${cartCount})`]].map(([k, label]) => (
-            <button key={k} className={tab === k && !selected ? "active" : ""} onClick={() => { setTab(k); setSelected(null); }}>{label}</button>
-          ))}
-        </nav>
       </header>
-
-      <div className="ticker" aria-hidden>
-        <div className="ticker-track">
-          {Array(2).fill("🔥 PROMO AKHIR TAHUN — diskon hingga 30% · Gratis ongkir mulai Rp500rb · Compass & Ventela: karya anak negeri 🇮🇩 · Setiap produk ada video review-nya · ").join("")}
-        </div>
-      </div>
 
       <main>
         {selected ? (
@@ -667,159 +660,74 @@ export default function App() {
           /* ─────────────── KELOLA / ADMIN MINI ─────────────── */
           <AdminStable />
         ) : (
-          /* ─────────────── BERANDA MAJALAH ─────────────── */
+          /* ─────────────── MAJALAH PRODUK: sampul + halaman foto ─────────────── */
           <>
-            <section className="hero">
-              <div className="hero-text">
-                <span className="issue-tag">EDISI KHUSUS · SNEAKERS & LIFESTYLE</span>
-                <h2>Langkah Pertama<br />Menuju <em>Gaya №1</em></h2>
-                <p>Dari sneaker legendaris sampai karya anak negeri — ada sepasang yang sedang menunggumu. Jelajahi koleksinya, kenali detailnya, tonton review-nya, lalu temukan favoritmu.</p>
-                <SearchStable big />
-                <div className="hero-stats">
-                  <span><strong>{products.length}</strong> produk</span>
-                  <span><strong>{brands.length}</strong> merk</span>
-                  <span><strong>{products.filter(p => p.video_url).length}</strong> video review</span>
-                </div>
-              </div>
-              {hero && (
-                <div className="cover" onClick={() => openProduct(hero)}>
-                  <img src={hero.image_url} alt={hero.name} />
-                  <div className="cover-caption">
-                    <span>SAMPUL EDISI INI</span>
-                    <strong>{brandNameOf(hero)} {hero.name}</strong>
-                    <span className="cover-price">{formatIDR(hero.price)} {discountPct(hero) > 0 && <s>{formatIDR(hero.original_price)}</s>}</span>
+            <section className="magazine">
+              {magazineCover && (
+                <article className="magazine-cover" onClick={() => openProduct(magazineCover)}>
+                  <img src={magazineCover.image_url} alt={magazineCover.name}
+                    onError={(e) => { e.currentTarget.src = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg"; }} />
+                  <div className="magazine-cover-text">
+                    <span className="magazine-kicker">SEPATUKITA · MAJALAH PRODUK</span>
+                    <h2>{brandNameOf(magazineCover)} {magazineCover.name}</h2>
+                    <p>ada sepasang yang sedang menunggumu — ketuk sampul ini untuk membuka halamannya.</p>
+                    <strong className="magazine-cover-price">{formatIDR(magazineCover.price)}{discountPct(magazineCover) > 0 && <s>{formatIDR(magazineCover.original_price)}</s>}</strong>
                   </div>
-                  <div className="barcode">||||| || ||||| | ||||</div>
-                </div>
+                  {magazineCover.video_url && <span className="magazine-play">▶ Video</span>}
+                </article>
               )}
-            </section>
-
-            <section className="page">
-              <h2 className="section-title">Pilihan Editor <small>kurasi terbaik minggu ini</small></h2>
-              <div className="h-scroll">
-                {featured.map((p) => (
-                  <div key={p.id} className="editor-card" onClick={() => openProduct(p)}>
-                    <img src={p.image_url} alt={p.name} loading="lazy" />
-                    <div className="editor-body">
-                      <span className="card-brand">{brandNameOf(p)} · {formatIDR(p.price)}</span>
-                      <h3>{p.name}</h3>
-                      <span className="watch-link">▶ Tonton videonya</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <h2 className="section-title" style={{ marginTop: 40 }}>🏪 Etalase Produk <small>upload terbaru otomatis tampil di sini</small> <button type="button" className="mini-link" onClick={() => setTab("etalase")}>Lihat Semua Etalase →</button></h2>
-              <div className="shelf-grid home-shelf">
-                {etalaseProducts.slice(0, 6).map((p) => (
-                  <div key={p.id} className="shelf-item">
-                    {isUpload(p) && <span className="upload-ribbon">⬆ UPLOAD BARU</span>}
-                    <ProductCard p={p} />
-                    <div className="shelf-plank" aria-hidden><i /><i /></div>
-                  </div>
-                ))}
-              </div>
-              <h2 className="section-title" style={{ marginTop: 40 }}>Jelajahi Berdasarkan Merk</h2>
-              <BrandRailStable />
-              <div className="chips-row wrap">
-                {CATEGORIES.map((c) => (
-                  <button key={c} className={`chip ${catFilter === c ? "on" : ""}`} onClick={() => setCatFilter(c)}>{c}</button>
-                ))}
-              </div>
-              <div className="chips-row wrap">
-                <span className="chip-label">Style:</span>
-                <button type="button" className={`chip ${styleFilter === "Semua" ? "on" : ""}`} onClick={() => setStyleFilter("Semua")}>Semua Style</button>
-                {STYLES.map((st) => { const n = products.filter((p) => styleOfProduct(p) === st.slug).length; return n ? <button key={st.slug} type="button" className={`chip ${styleFilter === st.slug ? "on" : ""}`} onClick={() => setStyleFilter(st.slug)}>{st.emoji} {st.label.split("/")[0].trim()} ({n})</button> : null; })}
-              </div>
-
-              <div className="catalog-head">
-                <h2 className="section-title" style={{ margin: 0 }}>Katalog Produk <small>{filtered.length} sepatu</small></h2>
-                <div className="catalog-tools">
-                  <select value={priceIdx} onChange={(e) => setPriceIdx(Number(e.target.value))} aria-label="Filter harga">
-                    {PRICE_FILTERS.map((f, i) => <option key={f.label} value={i}>{f.label}</option>)}
-                  </select>
-                  <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Urutkan">
-                    {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                  </select>
-                </div>
-              </div>
-
+              <div className="magazine-search"><SearchStable big /></div>
               {loading ? (
-                <div className="grid">{Array(6).fill(0).map((_, i) => <div key={i} className="card skeleton"><div className="sk sk-img" /><div className="sk sk-line" /><div className="sk sk-line short" /></div>)}</div>
-              ) : filtered.length === 0 ? (
-                <div className="empty"><div className="empty-emoji">🔍</div><h3>Tidak ada produk cocok</h3><p>Ubah filter merk / kategori / harga, atau reset semuanya.</p><button className="btn-primary" onClick={resetFilters}>Reset Filter</button></div>
-              ) : (
-                <div className="grid">{filtered.map((p) => <ProductCard key={p.id} p={p} />)}</div>
-              )}
-
-              <h2 className="section-title" style={{ marginTop: 48 }}>Galeri Merk <small>klik untuk memfilter katalog</small></h2>
-              <div className="brand-showcase">
-                {brands.map((b) => {
-                  const first = products.find((p) => brandNameOf(p) === b.name);
-                  const count = brandCounts[b.name] || 0;
-                  if (!count) return null;
-                  return (
-                    <div key={b.slug || b.name} className="brand-card" style={{ "--brand": b.color || "#111" }}
-                      onClick={() => { setBrandFilter(b.name); window.scrollTo({ top: 700, behavior: "smooth" }); }}>
-                      <div className="brand-avatar">{b.name.replace(/[^A-Za-z ]/g, "").split(" ").map(w => w[0]).slice(0, 2).join("")}</div>
-                      <strong>{b.name}</strong>
-                      <span>{count} produk</span>
-                      <small>{b.tagline}</small>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <h2 className="section-title" style={{ marginTop: 48 }}>🎨 Jelajahi Berdasarkan Style <small>Delapan gaya, semua bisa kamu temukan di sini</small></h2>
-              <div className="brand-showcase style-showcase">
-                {STYLES.map((st) => {
-                  const count = products.filter((p) => styleOfProduct(p) === st.slug).length;
-                  if (!count) return null;
-                  return (
-                    <div key={st.slug} className="brand-card style-card" onClick={() => { setStyleFilter(st.slug); window.scrollTo({ top: 700, behavior: "smooth" }); }}>
-                      <div className="brand-avatar style-avatar">{st.emoji}</div>
-                      <strong>{st.label}</strong>
-                      <span>{count} produk</span>
-                      <small>{st.desc}</small>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <section className="feature-band">
-                <img src={`${import.meta.env.BASE_URL}images/koleksi-dinding.jpg`} alt="Koleksi sneakers" loading="lazy" />
-                <div>
-                  <span className="issue-tag">RUBRIK · KOLEKTOR'S CORNER</span>
-                  <h3>Koleksi itu bukan sekadar sepatu — ia cerita yang kamu pakai.</h3>
-                  <p>Mulai dari Air Force 1 klasik sampai Compass kebanggaan Indonesia, setiap pasang di katalog ini dilengkapi video review agar kamu bisa menilai sendiri kualitas, fitting, dan gayanya sebelum membeli. Selamat berburu, Sneakerhead!</p>
-                  {installEvt && <button className="btn-primary" onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>⬇ Install SEPATUKITA di HP</button>}
+                <p className="magazine-loading">Membuka majalah…</p>
+              ) : magazineGrid.length === 0 ? (
+                <div className="magazine-empty">
+                  <div className="empty-emoji">👟</div>
+                  <h3>Belum ada sepatu dengan kata itu</h3>
+                  <p>Coba kata lain, atau tampilkan semua halaman majalah.</p>
+                  <button type="button" className="btn-primary" onClick={() => setQuery("")}>Tampilkan Semua</button>
                 </div>
-              </section>
+              ) : (
+                <div className="magazine-grid">
+                  {magazineGrid.map((p) => (
+                    <article key={p.id} className="magazine-page" onClick={() => openProduct(p)}>
+                      <div className="magazine-page-img">
+                        <img src={p.image_url} alt={p.name} loading="lazy"
+                          onError={(e) => { e.currentTarget.src = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg"; }} />
+                        {badgeOf(p) && <span className="badge">{badgeOf(p)}</span>}
+                        {p.video_url && <span className="magazine-video-badge">▶ {videoSource(p.video_url).label}</span>}
+                      </div>
+                      <div className="magazine-page-body">
+                        <h3>{brandNameOf(p)} {p.name}</h3>
+                        {p.description && <p>{p.description}</p>}
+                        <div className="magazine-page-foot">
+                          <strong>{formatIDR(p.price)}</strong>
+                          {p.video_url && (
+                            <button type="button" className="magazine-watch"
+                              onClick={(e) => { e.stopPropagation(); window.open(videoSource(p.video_url).externalUrl || p.video_url, "_blank", "noopener"); }}>
+                              ▶ Video
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              <button type="button" className="magazine-add" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk ke Majalah</button>
             </section>
           </>
         )}
       </main>
 
-      <footer className="footer">
-        <div className="footer-logo">SEPATU<span>KITA</span></div>
-        <p>Katalog sepatu digital untuk semua gaya &amp; semua merk — {config.business}</p>
+      <footer className="footer magazine-footer">
+        <p><strong>SEPATUKITA</strong> — Katalog sepatu digital untuk semua gaya &amp; semua merk{config.business ? ` · ${config.business}` : ""}</p>
         {(config.contactPerson || config.email || config.hours) && <p className="footer-contact">☎ {config.contactPerson}{config.contactPerson && config.email ? " · " : ""}{config.email}{config.hours ? ` · ${config.hours}` : ""}</p>}
-        <p className="footer-small">Belanja sepatu favoritmu dengan aman dan nyaman — pengiriman ke seluruh Indonesia, dan tim kami selalu siap membantu kapan pun kamu butuh.</p>
-        <div className="footer-legal">
-          <button type="button" onClick={() => setLegal("privasi")}>Kebijakan Privasi</button><span>·</span>
-          <button type="button" onClick={() => setLegal("syarat")}>Syarat & Ketentuan</button><span>·</span>
-          <button type="button" onClick={() => setLegal("retur")}>Pengembalian & Garansi</button>
-        </div>
+        <p className="footer-legal">
+          <button type="button" onClick={() => setLegal("privasi")}>Privasi</button><span>·</span>
+          <button type="button" onClick={() => setLegal("syarat")}>Syarat</button><span>·</span>
+          <button type="button" onClick={() => setLegal("retur")}>Retur & Garansi</button>
+        </p>
       </footer>
-
-      {/* Navigasi bawah ala aplikasi Android */}
-      <nav className="bottomnav">
-        {[["home", "🏠", "Beranda"], ["etalase", "🏪", "Etalase"], ["cari", "⌕", "Cari"], ["favorit", "♥", `Favorit${favorites.length ? ` (${favorites.length})` : ""}`], ["kelola", "🤖", "AI Studio"]].map(([k, icon, label]) => (
-          <button key={k} className={tab === k && !selected ? "active" : ""} onClick={() => { setTab(k); setSelected(null); }}>
-            <span className="bn-icon">{icon}</span><span>{label}</span>
-          </button>
-        ))}
-      </nav>
 
       {legal && LEGAL[legal] && (
         <div className="legal-overlay" onClick={() => setLegal(null)}>
@@ -871,7 +779,7 @@ export default function App() {
     }, [p.id]);
     return (
       <section className="page detail">
-        <button className="back-btn" onClick={() => { setSelected(null); document.title = "SEPATUKITA — Majalah Katalog Sepatu"; }}>← Kembali ke Katalog</button>
+        <button className="back-btn" onClick={() => { setSelected(null); document.title = "SEPATUKITA — Majalah Katalog Sepatu"; }}>← Kembali ke Majalah</button>
         <div className="detail-grid">
           <div className="detail-media">
             <div className="detail-main-img">
@@ -885,16 +793,12 @@ export default function App() {
             )}
           </div>
           <div className="detail-info">
-            <button className="brand-link" onClick={() => { setSelected(null); setBrandFilter(brandNameOf(p)); setTab("home"); }}>
-              {brandNameOf(p)} · lihat semua produk merk ini →
-            </button>
+            <p className="detail-brand">{brandNameOf(p)} · {p.category}</p>
             <h2>{p.name}</h2>
-            <div className="card-meta big"><Stars rating={p.rating} /> <span>{Number(p.rating || 0).toFixed(1)} · Terjual {Number(p.sold || 0).toLocaleString("id-ID")} · {p.category}</span></div>
             <div className="detail-price">
               <strong>{formatIDR(p.price)}</strong>
               {discountPct(p) > 0 && <><s>{formatIDR(p.original_price)}</s><span className="off">HEMAT {discountPct(p)}%</span></>}
             </div>
-            <p className="installment">💳 Cicilan 0%: <strong>3× {formatIDR(Math.round(p.price / 3))}</strong> · <strong>6× {formatIDR(Math.round(p.price / 6))}</strong> · <strong>12× {formatIDR(Math.round(p.price / 12))}</strong><br />🚚 Ongkir flat {formatIDR(Number(config.shippingFlat) || 0)} — <strong>GRATIS</strong> untuk pembelian ≥ {formatIDR(Number(config.freeThreshold) || 500000)}</p>
             {/* ── 🎬 VIDEO PRODUK: langsung di bawah harga, mudah ditemukan ── */}
             <div className="video-section compact">
               <h4 className="video-title">🎬 Video Review Produk</h4>
@@ -938,22 +842,9 @@ export default function App() {
               ) : (
                 <p className="hint" style={{ color: "#d9cfba" }}>Video review produk ini sedang disiapkan — akan tampil di sini.</p>
               )}
-              {vsrc.externalUrl && !/^(data:|blob:)/i.test(vsrc.externalUrl) && (
-                <div className="video-link-row">
-                  <span className="video-url-label">🔗 Link video:</span>
-                  <a href={vsrc.externalUrl} target="_blank" rel="noreferrer" className="video-url-text">{vsrc.externalUrl}</a>
-                  <button type="button" className="chip small-chip" onClick={() => copyText(vsrc.externalUrl, "Link video")}>Salin Link</button>
-                </div>
-              )}
             </div>
             <p className="desc">{p.description}</p>
-            <div className="specs">
-              {p.material && <div><span>Material</span><strong>{p.material}</strong></div>}
-              {p.colorway && <div><span>Colorway</span><strong>{p.colorway}</strong></div>}
-              <div><span>Kategori</span><strong>{p.category}</strong></div>
-              <div><span>Merk</span><strong>{brandNameOf(p)}</strong></div>
-              <div><span>Style</span><strong>{styleLabel(styleOfProduct(p)).emoji} {styleLabel(styleOfProduct(p)).label}</strong></div>
-            </div>
+            {[p.material, p.colorway].filter(Boolean).length > 0 && <p className="detail-specs-line">{[p.material, p.colorway].filter(Boolean).join(" · ")}</p>}
             <h4 className="size-title">Pilih Ukuran (EU) {size && <span className="size-chosen">— EU {size}</span>}</h4>
             <div className="sizes">
               {(p.sizes || []).map((s) => (
@@ -961,13 +852,14 @@ export default function App() {
               ))}
             </div>
             <button type="button" className="chip small-chip size-guide-btn" onClick={() => setShowSizeGuide(true)}>📏 Panduan Ukuran (EU ↔ cm)</button>
-            <div className="detail-actions">
+            <div className="detail-actions simple-actions">
               <button className="btn-primary grow" onClick={() => orderWA(p)}>🟢 Pesan via WhatsApp</button>
-              <button className={`icon-action ${favorites.includes(p.id) ? "on" : ""}`} onClick={() => toggleFav(p.id)} aria-label="Favorit">♥</button>
-              <button className="icon-action" onClick={() => shareProduct(p)} aria-label="Bagikan">↗</button>
+              <button type="button" className="btn-cart-add simple-cart" onClick={() => addToCart(p, size)}>🛒 Keranjang</button>
             </div>
-            <button type="button" className="btn-cart-add" onClick={() => addToCart(p, size)}>🛒 Tambah ke Keranjang</button>
-                        {!size && <p className="hint">Pilih ukuran dulu sebelum pesan via WhatsApp.</p>}
+            {!size && <p className="hint">Pilih ukuran dulu ya 👟</p>}
+            <details className="detail-more">
+              <summary>Info lengkap, caption & pembanding harga</summary>
+            <p className="installment">💳 Cicilan 0%: <strong>3× {formatIDR(Math.round(p.price / 3))}</strong> · <strong>6× {formatIDR(Math.round(p.price / 6))}</strong> · <strong>12× {formatIDR(Math.round(p.price / 12))}</strong><br />🚚 Ongkir flat {formatIDR(Number(config.shippingFlat) || 0)} — <strong>GRATIS</strong> untuk pembelian ≥ {formatIDR(Number(config.freeThreshold) || 500000)}</p>
             <div className="caption-card">
               <h4>📣 Caption Siap Bagikan</h4>
               <p className="caption-text">{captions.whatsapp}</p>
@@ -1008,6 +900,7 @@ export default function App() {
                 </div>
               </div>
             )}
+            </details>
           </div>
         </div>
 
@@ -1029,12 +922,6 @@ export default function App() {
           </div>
         )}
 
-        {related.length > 0 && (
-          <>
-            <h3 className="section-title">Kamu Mungkin Juga Suka</h3>
-            <div className="h-scroll">{related.map((r) => <ProductCard key={r.id} p={r} />)}</div>
-          </>
-        )}
       </section>
     );
   }
@@ -1049,6 +936,7 @@ export default function App() {
     const [copyVariants, setCopyVariants] = useState([]);
     const [agentStatus, setAgentStatus] = useState({ img: "idle", copy: "idle", video: "idle", meta: "idle", brand: "idle", price: "idle", style: "idle", caption: "idle" });
     const [studioSection, setStudioSection] = useState("foto");
+    const [showAdvanced, setShowAdvanced] = useState(false);
     const [videoKind, setVideoKind] = useState("youtube");
     const [videoBusy, setVideoBusy] = useState(false);
     const [videoFileName, setVideoFileName] = useState("");
@@ -2031,10 +1919,51 @@ export default function App() {
       : <span className="agent-status idle">Siaga</span>;
 
     return (
-      <section className="page">
-        <h2 className="section-title">Kelola Katalog + AI Studio <small>multi-agen AI · upload/generate foto · otomatis masuk etalase</small></h2>
+      <section className="page simple-admin">
+        <button type="button" className="simple-back" onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>← Kembali ke Majalah</button>
+        <h2 className="section-title">Tambah Sepatu ke Majalah <small>1 · 2 · 3 — selesai!</small></h2>
 
-        {/* ─────── 🤖 AI STUDIO — MULTI AGEN ─────── */}
+        <form className="simple-form" onSubmit={submit}>
+          <div className="simple-step">
+            <span className="simple-step-no">1</span>
+            <div className="simple-step-body">
+              <strong>📸 Masukkan foto sepatunya</strong>
+              <div className="simple-photo-row">
+                <button type="button" className="btn-primary large-btn" onClick={() => document.getElementById("simple-photo-input")?.click()}>{form.image_url ? "📷 Ganti Foto" : "📷 Ambil Foto / Pilih dari Galeri"}</button>
+                <input id="simple-photo-input" type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; handleImageFile(f); }} />
+                {form.image_url ? <img className="simple-photo-thumb" src={form.image_url} alt="Foto sepatu" /> : <span className="hint">Foto sepatunya belum ada</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="simple-step">
+            <span className="simple-step-no">2</span>
+            <div className="simple-step-body">
+              <strong>✏️ Tulis keterangan sepatunya</strong>
+              <div className="simple-fields">
+                <label>Nama sepatu<input type="text" placeholder="contoh: Air Zoom Merah" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+                <label>Harga (Rp)<input type="number" inputMode="numeric" placeholder="contoh: 350000" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} /></label>
+                <label>Deskripsi singkat<textarea rows="3" placeholder="contoh: Ringan, nyaman dipakai jalan-jalan. Warna merah, bahan kain." value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></label>
+                <label>🔗 Link video sepatunya (boleh kosong)<input type="url" inputMode="url" placeholder="Tempel link YouTube / TikTok / Drive di sini" value={form.video_url} onChange={(e) => setForm((f) => ({ ...f, video_url: e.target.value }))} /></label>
+              </div>
+            </div>
+          </div>
+
+          <div className="simple-step">
+            <span className="simple-step-no">3</span>
+            <div className="simple-step-body">
+              <strong>🎉 Lihat sepatunya di majalah!</strong>
+              <p className="hint">Cek sekali lagi foto, nama, dan harganya. Kalau sudah benar, tekan tombol besar di bawah ini.</p>
+              <button type="submit" className="btn-primary huge-btn" disabled={busy}>{busy ? "⏳ Menyimpan…" : "🎉 Tampilkan di Majalah!"}</button>
+            </div>
+          </div>
+        </form>
+
+        <div className="advanced-toggle">
+          <button type="button" className="chip" onClick={() => setShowAdvanced((v) => !v)}>{showAdvanced ? "▲ Sembunyikan Pengaturan Lanjutan" : "▼ Pengaturan Lanjutan (AI Studio, Pesanan, Toko)"}</button>
+        </div>
+
+        {showAdvanced && (<>
         <div className="ai-studio">
           <div className="ai-head">
             <div>
@@ -2475,6 +2404,8 @@ export default function App() {
             <span className="hint">Excel berisi semua pesanan + detail item + ringkasan per status/bulan.</span>
           </div>
         </div>
+
+        </>)}
 
         {invoice && (
           <div className="legal-overlay" onClick={() => setInvoice(null)}>
