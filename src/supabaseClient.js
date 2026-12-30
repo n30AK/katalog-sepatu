@@ -46,11 +46,14 @@ export async function fetchProducts() {
       }
     }
     if (all.length === 0) return { products: PRODUCTS, source: "bawaan" };
+    // Path seed "/images/..." absolut → relatif, agar benar di subpath GitHub Pages.
+    const relImg = (u) => (typeof u === "string" && u.startsWith("/images/") ? u.slice(1) : u);
     const mapped = all.map((r) => ({
       ...r,
       brand: r.brands?.name ?? r.brand_name ?? "Lainnya",
       brand_slug: r.brands?.slug ?? r.brand_slug ?? "",
-      gallery: r.gallery?.length ? r.gallery : [r.image_url],
+      image_url: relImg(r.image_url) || "",
+      gallery: (r.gallery?.length ? r.gallery : [r.image_url]).map(relImg).filter(Boolean),
       sizes: r.sizes?.length ? r.sizes : [38, 39, 40, 41, 42, 43, 44, 45],
     }));
     return { products: mapped, source: usedJoin ? "supabase" : "supabase-tanpa-join" };

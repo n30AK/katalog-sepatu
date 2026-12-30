@@ -62,6 +62,8 @@ console.log("== Drive, Invoice & Excel ==");
 ok(fs.existsSync("src/invoicePdf.js"), "generator PDF invoice ada");
 ok(fs.existsSync("src/reportExcel.js"), "generator Excel ada");
 const client = fs.readFileSync("src/supabaseClient.js", "utf8");
+ok(client.includes("relImg"), "muat produk: path gambar seed dinormalisasi relatif untuk Pages");
+ok(fs.existsSync("docs/PASANG-DATABASE.md"), "dokumen: panduan pasang database tersedia");
 ok(client.includes("uploadMediaToDrive"), "upload ke Drive (Storage) ada");
 ok(client.includes("listDriveFiles"), "daftar berkas Drive ada");
 ok(client.includes("deleteDriveFile"), "hapus berkas Drive ada");
