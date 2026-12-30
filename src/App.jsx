@@ -766,9 +766,6 @@ export default function App() {
     const [showSizeGuide, setShowSizeGuide] = useState(false);
     const [qrImg, setQrImg] = useState("");
     const gallery = p.gallery?.length ? p.gallery : [p.image_url];
-    const bench = internalPriceBenchmark(products, p);
-    const compareQuery = buildCompareQuery(p, brands);
-    const captions = generateCaptions({ ...p, brand: brandNameOf(p) }, styleLabel(styleOfProduct(p)));
     const related = products.filter((x) => x.id !== p.id && (brandNameOf(x) === brandNameOf(p) || x.category === p.category)).slice(0, 6);
     useEffect(() => {
       setPlayEmbed(false); setVideoBroken(false); setShowSizeGuide(false); window.scrollTo({ top: 0 });
@@ -855,39 +852,7 @@ export default function App() {
               <button type="button" className="btn-cart-add simple-cart" onClick={() => addToCart(p, size)}>🛒 Keranjang</button>
             </div>
             {!size && <p className="hint">Pilih ukuran dulu ya 👟</p>}
-            <details className="detail-more">
-              <summary>Info lengkap, caption & pembanding harga</summary>
             <p className="installment">💳 Cicilan 0%: <strong>3× {formatIDR(Math.round(p.price / 3))}</strong> · <strong>6× {formatIDR(Math.round(p.price / 6))}</strong> · <strong>12× {formatIDR(Math.round(p.price / 12))}</strong><br />🚚 Ongkir flat {formatIDR(Number(config.shippingFlat) || 0)} — <strong>GRATIS</strong> untuk pembelian ≥ {formatIDR(Number(config.freeThreshold) || 500000)}</p>
-            <div className="caption-card">
-              <h4>📣 Caption Siap Bagikan</h4>
-              <p className="caption-text">{captions.whatsapp}</p>
-              <div className="ai-row">
-                <button type="button" className="chip small-chip" onClick={() => copyText(captions.instagram, "Caption Instagram")}>Salin Caption IG</button>
-                <button type="button" className="chip small-chip" onClick={() => copyText(captions.whatsapp, "Caption WhatsApp")}>Salin Caption WA</button>
-                <button type="button" className="chip small-chip" onClick={() => copyText(captions.marketplace, "Judul marketplace")}>Salin Judul Marketplace</button>
-              </div>
-              <p className="hint">{captions.hashtags.join(" ")}</p>
-            </div>
-            <div className="price-compare">
-              <h4>💰 Bandingkan Harga di Marketplace</h4>
-              <p className="compare-sub">
-                Harga kami <strong>{formatIDR(p.price)}</strong>
-                {bench.count > 0 && <> · {bench.count} produk serupa di katalog kami, harga tengah <strong>{formatIDR(bench.median)}</strong>{bench.position ? ` (${bench.position})` : ""}</>}
-                {" "}— cek harga pasar terkini di sumber berikut:
-              </p>
-              <div className="compare-grid">
-                {marketplaceLinks(compareQuery).map((m) => (
-                  <a key={m.name} className="compare-source" href={m.url} target="_blank" rel="noreferrer" title={m.desc}>
-                    <span>{m.emoji}</span>{m.name}<small>↗</small>
-                  </a>
-                ))}
-              </div>
-              <div className="compare-foot">
-                <span className="hint">Kata kunci: “{compareQuery}”</span>
-                <button type="button" className="chip small-chip" onClick={async () => { try { await navigator.clipboard.writeText(compareQuery); showToast("Kata kunci disalin — tempel di marketplace ✓"); } catch { showToast(compareQuery); } }}>Salin Kata Kunci</button>
-              </div>
-              <p className="hint">Harga di marketplace berubah-ubah dan belum tentu termasuk ongkir/promo — pastikan di halaman sumber.</p>
-            </div>
             {qrImg && (
               <div className="qr-card">
                 <img src={qrImg} alt="QR produk" />
@@ -898,7 +863,6 @@ export default function App() {
                 </div>
               </div>
             )}
-            </details>
           </div>
         </div>
 

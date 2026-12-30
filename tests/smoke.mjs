@@ -103,7 +103,9 @@ console.log("== Agen Pembanding Harga ==");
   ok(links.find(m => m.name === "Shopee").url.includes("shopee.co.id/search"), "link Shopee valid");
   ok(links.every(m => /^https:\/\//.test(m.url)), "semua link sumber HTTPS");
 }
-ok(app.includes("Bandingkan Harga di Marketplace"), "seksi pembanding di detail produk ada");
+ok(!app.includes("Bandingkan Harga di Marketplace") && !app.includes("Caption Siap Bagikan") && !app.includes("Info lengkap, caption & pembanding harga"), "detail produk TANPA caption siap bagikan & pembanding harga");
+ok(!book.includes("Buka Halaman Produk") && !book.includes("mag-open-btn"), "tombol Buka Halaman Produk dihapus dari majalah");
+ok(book.includes("mag-prod-title\" onClick="), "judul produk majalah bisa diklik membuka detail");
 ok(app.includes("Agen Pembanding Harga"), "kartu agen pembanding ada di AI Studio");
 ok(app.includes("Cicilan 0%"), "info cicilan ada di detail");
 

@@ -427,8 +427,8 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .conf-bar { flex: none; width: 74px; height: 12px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: #eee; display: inline-block; }
 .conf-bar i { display: block; height: 100%; background: var(--accent); }
 .size-guide-btn { margin-top: 10px; }
-.qr-card { display: flex; gap: 14px; align-items: center; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 12px 16px; margin-top: 16px; box-shadow: 4px 4px 0 var(--ink); }
-.qr-card img { width: 96px; height: 96px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+.qr-card { display: flex; gap: 14px; align-items: center; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 10px 14px; margin-top: 12px; box-shadow: 4px 4px 0 var(--ink); }
+.qr-card img { width: 80px; height: 80px; flex: none; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
 .qr-card > div { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .qr-card small { color: var(--ink-soft); line-height: 1.45; }
 .size-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
@@ -445,27 +445,14 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .app.dark .masthead { background: var(--paper); }
 .app.dark .searchbar, .app.dark .admin-form input, .app.dark .admin-form select, .app.dark .admin-form textarea, .app.dark .ai-panel input, .app.dark .ai-panel select { background: #fff8ea; color: #17120b; }
 
-/* ═══════════ PEMBANDING HARGA & CICILAN ═══════════ */
+/* ═══════════ CICILAN DI DETAIL PRODUK ═══════════ */
 .agent-grid { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
-.installment { font-size: 13px; line-height: 1.65; color: var(--ink-soft); background: #fff; border: 2px dashed var(--ink); border-radius: 14px; padding: 10px 14px; margin: 0 0 4px; }
+.installment { font-size: 13px; line-height: 1.65; color: var(--ink-soft); background: #fff; border: 2px dashed var(--ink); border-radius: 14px; padding: 10px 14px; margin: 16px 0 0; }
 .installment strong { color: var(--ink); }
-.price-compare { margin-top: 18px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 var(--ink); }
-.price-compare h4 { margin: 0 0 6px; font-size: 18px; }
-.compare-sub { font-size: 13.5px; color: var(--ink-soft); line-height: 1.55; margin: 0 0 12px; }
-.compare-sub strong { color: var(--accent); }
-.compare-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-.compare-source { display: flex; align-items: center; gap: 7px; background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; padding: 9px 11px; font-weight: 800; font-size: 13px; color: var(--ink); text-decoration: none; }
-.compare-source:hover { background: var(--accent-2); }
-.compare-source small { margin-left: auto; color: var(--accent); font-weight: 900; }
-.compare-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, 1fr); } }
 
 /* ═══════════ STYLE, CAPTION & ETALASE BERKELOMPOK ═══════════ */
 .style-avatar { font-size: 24px; background: var(--paper-2); }
 .card-style-line { font-size: 11px; color: var(--ink-soft); font-weight: 700; }
-.caption-card { margin-top: 18px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; padding: 16px; box-shadow: 4px 4px 0 var(--ink); }
-.caption-card h4 { margin: 0 0 8px; font-size: 17px; }
-.caption-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; background: var(--paper); border: 2px dashed var(--ink); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; }
 .caption-variant { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin-top: 10px; background: #fff; }
 .caption-variant pre { white-space: pre-wrap; font-family: inherit; font-size: 12.5px; line-height: 1.55; background: var(--paper); border-radius: 10px; padding: 10px 12px; margin: 8px 0; word-break: break-word; }
 .shelf-group { margin-bottom: 30px; }
@@ -573,8 +560,6 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .simple-actions { gap:12px; }
 .simple-actions .grow { flex:1; }
 .simple-cart { background:#fff; border:2.5px solid var(--ink); border-radius:12px; padding:12px 18px; font-weight:900; font-size:15px; }
-.detail-more { margin-top:18px; border:2px dashed var(--ink); border-radius:14px; padding:12px 16px; background:#fffdf6; }
-.detail-more summary { font-weight:900; cursor:pointer; font-size:15px; }
 .simple-back { background:#fff; border:2px solid var(--ink); border-radius:999px; padding:9px 16px; font-weight:800; margin-bottom:12px; }
 .simple-form { display:flex; flex-direction:column; gap:16px; margin-bottom:16px; }
 .simple-step { display:flex; gap:14px; align-items:flex-start; background:#fff; border:2.5px solid var(--ink); border-radius:16px; padding:18px; box-shadow:5px 5px 0 var(--ink); }
@@ -691,16 +676,14 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 .mag-prod-imgwrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mag-prod-imgwrap .badge { font-size: 3cqw; padding: 1cqw 3cqw; }
 .mag-videobadge { position: absolute; right: 3cqw; bottom: 3cqw; background: var(--ink); color: var(--accent-2); border-radius: 999px; padding: 1.2cqw 3cqw; font-size: 2.9cqw; font-weight: 900; }
-.mag-prod-title { font-family: "Fraunces", serif; font-size: 6.6cqw; font-weight: 900; line-height: 1.08; margin: 3cqw 0 1.6cqw; }
+.mag-prod-title { font-family: "Fraunces", serif; font-size: 6.6cqw; font-weight: 900; line-height: 1.08; margin: 3cqw 0 1.6cqw; background: none; border: none; padding: 0; width: 100%; text-align: left; color: var(--ink); cursor: pointer; }
 .mag-caption { font-size: clamp(11px, 3.45cqw, 20px); line-height: 1.55; color: #463f31; margin: 0 0 2.4cqw; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .mag-specs { display: flex; flex-wrap: wrap; gap: 1.8cqw; margin-bottom: 2.6cqw; }
 .mag-specs span { font-size: 2.9cqw; font-weight: 800; border: 0.45cqw solid var(--ink); border-radius: 999px; padding: 0.9cqw 2.8cqw; background: #fff; }
 .mag-price-row { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; flex-wrap: wrap; }
 .mag-price { font-family: "Fraunces", serif; font-size: 6.2cqw; font-weight: 900; color: var(--accent); }
 .mag-price s { font-size: 3.4cqw; color: var(--ink-soft); font-weight: 600; margin-left: 2cqw; }
-.mag-prod-actions { display: flex; gap: 2cqw; flex-wrap: wrap; }
 .mag-video-btn { background: var(--accent); color: #fff; border: 0.55cqw solid var(--ink); border-radius: 999px; padding: 2.2cqw 4cqw; font-size: 3.3cqw; font-weight: 900; cursor: pointer; }
-.mag-open-btn { background: #fff; color: var(--ink); border: 0.55cqw solid var(--ink); border-radius: 999px; padding: 2.2cqw 4cqw; font-size: 3.3cqw; font-weight: 900; cursor: pointer; }
 
 /* penutup + sampul belakang */
 .mag-closingpage { align-items: center; text-align: center; justify-content: center; }

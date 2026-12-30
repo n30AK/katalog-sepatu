@@ -214,7 +214,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
             {badge && <span className="badge">{badge}</span>}
             {v && <span className="mag-videobadge">▶ {v.label}</span>}
           </button>
-          <h3 className="mag-prod-title">{p.name}</h3>
+          <button type="button" className="mag-prod-title" onClick={() => onOpenProduct(p)} aria-label={`Buka halaman ${p.name}`}>{p.name}</button>
           {caption && <p className="mag-caption">{caption}</p>}
           <div className="mag-specs">
             {p.material && <span>{p.material}</span>}
@@ -223,14 +223,11 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
           </div>
           <div className="mag-price-row">
             <span className="mag-price">{formatIDR(p.price)}{discountPct(p) > 0 && <s>{formatIDR(p.original_price)}</s>}</span>
-            <span className="mag-prod-actions">
-              {v && (
-                <button type="button" className="mag-video-btn" onClick={() => openVideo(p)}>
-                  ▶ Tonton Video Produk
-                </button>
-              )}
-              <button type="button" className="mag-open-btn" onClick={() => onOpenProduct(p)}>Buka Halaman Produk →</button>
-            </span>
+            {v && (
+              <button type="button" className="mag-video-btn" onClick={() => openVideo(p)}>
+                ▶ Tonton Video Produk
+              </button>
+            )}
           </div>
           {foot}
         </div>
