@@ -13,7 +13,7 @@ const FALLBACK_IMG = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg";
 
 export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
   // ── susunan halaman: [sampul, daftar isi… (banyak halaman bila produk ribuan), produk…, (penutup), sampul belakang] ──
-  const TOC_PER_PAGE = 14; // muat rapi satu halaman majalah; selebihnya lanjut ke halaman Daftar Isi berikutnya
+  const TOC_PER_PAGE = 12; // muat rapi satu halaman majalah; selebihnya lanjut ke halaman Daftar Isi berikutnya
   const pages = useMemo(() => {
     const tocChunks = [];
     for (let i = 0; i < products.length; i += TOC_PER_PAGE) tocChunks.push(products.slice(i, i + TOC_PER_PAGE));
