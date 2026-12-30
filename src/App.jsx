@@ -1206,6 +1206,14 @@ export default function App() {
         pendingLocals.push(local);
         okCount++; savedIds.push(item.id);
       };
+      const mirrorToLocalCustoms = (rows) => {
+        if (!rows || !rows.length) return true;
+        const existing = ls.get("sk-custom-products", []);
+        const slugs = new Set(existing.map((x) => x.slug).filter(Boolean));
+        const fresh = rows.filter((r) => r && r.slug && !slugs.has(r.slug));
+        if (!fresh.length) return true;
+        return ls.set("sk-custom-products", [...fresh, ...existing]);
+      };
       const flushPendingLocals = () => {
         if (!pendingLocals.length) return true;
         const merged = [...pendingLocals, ...ls.get("sk-custom-products", [])];
@@ -1266,6 +1274,7 @@ export default function App() {
         built.forEach((x) => saveLocalRow(x.row, x.item, x.row._brand));
       }
       const localsWroteOk = flushPendingLocals();
+      if (savedDbRows.length) mirrorToLocalCustoms(savedDbRows.map(({ _brand, ...rest }) => ({ ...rest, id: "local-mirror-" + rest.slug })));
       if (isSupabaseConfigured && okCount) {
         let fetched = [];
         try { const np = await fetchProducts(); fetched = Array.isArray(np.products) ? np.products : []; } catch {}
@@ -1970,6 +1979,7 @@ export default function App() {
           setProducts((cur) => fetchedHas
             ? [...fetched, ...cur.filter((c) => String(c.id).startsWith("local-") && c.slug !== row.slug)]
             : [optimistic, ...fetched.filter((p) => p.slug !== row.slug), ...cur.filter((c) => String(c.id).startsWith("local-") && c.slug !== row.slug)]);
+          mirrorToLocalCustoms([{ ...finalRow, id: "local-mirror-" + row.slug }]);
           logAgent(null, "🏪 Produk baru dipasang di majalah dari Supabase");
           finishToMagazine("✓ Produk tersimpan & tampil di sampul majalah! 🎉");
           return;
