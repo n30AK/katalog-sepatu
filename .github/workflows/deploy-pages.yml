@@ -33,7 +33,7 @@ jobs:
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://psqoiotvsjdcrehqnnox.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_DI9AsS8lL6i8KoSQ2qQPWA_CPml2a4h' }}
       - run: touch dist/.nojekyll
       - name: Publish dist ke branch gh-pages
         uses: peaceiris/actions-gh-pages@v4
