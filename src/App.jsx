@@ -165,7 +165,6 @@ export default function App() {
   const [size, setSize] = useState(null);
   const [galleryIdx, setGalleryIdx] = useState(0);
   const [toast, setToast] = useState("");
-  const [installEvt, setInstallEvt] = useState(null);
   const searchRef = useRef(null);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
@@ -344,6 +343,7 @@ export default function App() {
     if (!v) return;
     const h = [v, ...history.filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, 8);
     setHistory(h); ls.set("sk-history", h);
+    setSelected(null); setTab("cari"); window.scrollTo({ top: 0 });
   };
 
   // ── filter + cari + urutkan ───────────────────────────────────────────────
@@ -500,6 +500,7 @@ export default function App() {
         <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
         {tab !== "cari" && <div className="magazine-head-search"><SearchStable /></div>}
         <div className="magazine-head-actions">
+          {favorites.length > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("favorit"); setSelected(null); }} aria-label="Favorit saya">♥ ({favorites.length})</button>}
           {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
           <button type="button" className="header-add-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
         </div>
@@ -2423,6 +2424,7 @@ export default function App() {
 <div className="admin-grid settings-grid">
           <form className="admin-form" onSubmit={(e) => { e.preventDefault(); setConfig({ ...cfgForm, shippingFlat: Number(cfgForm.shippingFlat) || 0, freeThreshold: Number(cfgForm.freeThreshold) || 500000 }); showToast("✓ Pengaturan toko disimpan"); }}>
             <h3>⚙️ Pengaturan Toko</h3>
+            <div className="ai-row"><button type="button" className="chip small-chip" onClick={() => setDark((d) => !d)}>{dark ? "☀️ Mode Terang" : "🌙 Mode Gelap"}</button></div>
             <label>Nomor WhatsApp toko<input value={cfgForm.wa} onChange={(e) => setCfgForm((f) => ({ ...f, wa: e.target.value }))} placeholder="081234567890 (otomatis jadi 62…)" inputMode="tel" /></label>
             <label>Nama & alamat usaha<input value={cfgForm.business} onChange={(e) => setCfgForm((f) => ({ ...f, business: e.target.value }))} placeholder="SEPATUKITA Indonesia" /></label>
             <label>Contact Person (nama)<input value={cfgForm.contactPerson} onChange={(e) => setCfgForm((f) => ({ ...f, contactPerson: e.target.value }))} placeholder="cth. Admin Toko — Budi" /></label>
