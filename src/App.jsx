@@ -479,6 +479,7 @@ export default function App() {
         <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
         <div className="magazine-head-actions">
           {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
+          <button type="button" className="header-add-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
         </div>
       </header>
 
@@ -687,6 +688,7 @@ export default function App() {
                 brandNameOf={brandNameOf}
                 onOpenProduct={openProduct}
                 onLegal={(k) => setLegal(k)}
+                onAddProduct={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}
               />
             )}
           </section>

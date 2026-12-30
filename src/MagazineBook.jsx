@@ -11,7 +11,7 @@ import { discountPct, formatIDR, videoSource } from "./data.js";
 
 const FALLBACK_IMG = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg";
 
-export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal }) {
+export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
   // ── susunan halaman: [sampul, daftar isi, produk…, (penutup), sampul belakang] ──
   const pages = useMemo(() => {
     const ps = [{ type: "cover" }, { type: "contents" }, ...products.map((p) => ({ type: "product", p }))];
@@ -265,6 +265,9 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
           {config?.email && <p>✉️ {config.email}</p>}
           {config?.hours && <p>🕐 {config.hours}</p>}
         </div>
+        {onAddProduct && (
+          <button type="button" className="mag-back-add" onClick={onAddProduct}>＋ Tambah Produk ke Majalah</button>
+        )}
         <div className="mag-back-legal">
           <button type="button" onClick={() => onLegal?.("privasi")}>Privasi</button>
           <button type="button" onClick={() => onLegal?.("syarat")}>Syarat</button>
