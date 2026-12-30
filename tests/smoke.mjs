@@ -285,6 +285,8 @@ console.log("== Majalah produk & input sederhana ==");
   ok(app.includes("flushPendingLocals") && app.includes("pendingLocals"), "massal lokal: tulis penyimpanan sekali di akhir, bukan per produk");
   ok(app.includes("items.slice(0, 300)"), "massal: kartu massal dibatasi per kelompok agar browser ringan");
   ok(app.includes("mirrorToLocalCustoms"), "simpan: produk sukses dicerminkan agar tampil setelah refresh");
+  ok(client.includes("deleteProduct") && sql.includes("products_anon_delete"), "hapus produk: database bisa menghapus produk tambahan");
+  ok(app.includes("seedSlugs"), "produk tambahan: terhitung dari database & perangkat (bukan hanya local-)");
   ok(app.includes("header-add-btn") && app.includes("Tambah Produk"), "input: tombol Tambah Produk jelas terlihat di header majalah");
   ok(book.includes("Tambah Produk ke Majalah"), "input: tombol tambah produk juga ada di sampul belakang majalah");
   ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");

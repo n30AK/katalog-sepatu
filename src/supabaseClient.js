@@ -115,6 +115,13 @@ export async function insertProductMany(rows) {
   return { ok: failed.length === 0, count, failed, error: firstError };
 }
 
+/** Hapus produk dari database (tombol Hapus di daftar Produk Tambahan). */
+export async function deleteProduct(id) {
+  if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
+  const { error } = await supabase.from("products").delete().eq("id", id);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
 /** Simpan pesanan checkout ke tabel `orders`. */
 export async function insertOrder(row) {
   if (!supabase) return { ok: false, error: "Supabase belum dikonfigurasi" };
@@ -126,7 +133,7 @@ export async function insertOrder(row) {
 export async function fetchOrders() {
   if (!supabase) return null;
   try {
-    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(50);
+    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
     if (error) throw error;
     return data || [];
   } catch (e) { console.warn("[SEPATUKITA] fetchOrders gagal:", e.message); return null; }

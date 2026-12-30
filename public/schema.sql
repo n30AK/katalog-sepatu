@@ -105,6 +105,8 @@ create policy "products_auth_write" on public.products for all to authenticated 
 -- Produksi: hapus policy ini agar hanya admin yang bisa menambah produk.
 drop policy if exists "products_anon_insert" on public.products;
 create policy "products_anon_insert" on public.products for insert to anon with check (true);
+drop policy if exists "products_anon_delete" on public.products;
+create policy "products_anon_delete" on public.products for delete to anon using (true);
 
 drop policy if exists "favorites_owner_all" on public.favorites;
 create policy "favorites_owner_all" on public.favorites for all to authenticated

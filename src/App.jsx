@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES,
+  BRANDS as FALLBACK_BRANDS, CATEGORIES, POPULAR_SEARCHES, PRODUCTS as SEED_PRODUCTS,
   discountPct, driveId, drivePreviewUrl, formatIDR, isDirectVideo, normalizeDriveImage, normalizeVideoUrl, videoSource, youtubeId,
 } from "./data.js";
 import { MagazineBook } from "./MagazineBook.jsx";
@@ -12,7 +12,7 @@ import { STYLES, classifyStyle, groupByStyle, styleLabel, styleOf as computeStyl
 import { generateCaptions } from "./captionAgent.js";
 import { buildImagePrompt } from "./promptAgent.js";
 import QRCode from "qrcode";
-import { deleteDriveFile, fetchBrands, fetchOrders, insertOrder, insertProduct, insertProductMany, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
+import { deleteDriveFile, fetchBrands, fetchOrders, deleteProduct, insertOrder, insertProduct, insertProductMany, isSupabaseConfigured, listDriveFiles, updateOrderStatus, uploadMediaToDrive } from "./supabaseClient.js";
 
 const WA_NUMBER = "6281234567890"; // ← default; nomor asli diatur dari tab Kelola → Pengaturan Toko
 const ls = {
@@ -936,7 +936,12 @@ export default function App() {
       (async () => {
         if (isSupabaseConfigured) {
           const rows = await fetchOrders();
-          if (rows) { setOrders(rows); setOrdersSource("Tersinkron ☁️"); return; }
+          if (rows) {
+            const localOrders = ls.get("sk-orders", []);
+            const codes = new Set(rows.map((o) => o.code).filter(Boolean));
+            setOrders([...rows, ...localOrders.filter((o) => !codes.has(o.code))]);
+            setOrdersSource("Tersinkron ☁️"); return;
+          }
         }
         setOrders(ls.get("sk-orders", [])); setOrdersSource("Perangkat ini 💾");
       })();
@@ -1299,7 +1304,8 @@ export default function App() {
       }
       showToast("Status pesanan " + order.code + " → " + status);
     };
-    const custom = products.filter((p) => String(p.id).startsWith("local-"));
+    const seedSlugs = new Set(SEED_PRODUCTS.map((p) => p.slug).filter(Boolean));
+    const custom = products.filter((p) => String(p.id).startsWith("local-") || !seedSlugs.has(p.slug));
     const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const brandOf = (f) => brands.find((b) => b.slug === f.brand_slug)?.name || f.brand_slug;
@@ -1997,10 +2003,19 @@ export default function App() {
       if (simpleSubmitRef.current) { simpleSubmitRef.current = false; setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }
     };
 
-    const removeCustom = (id) => {
-      ls.set("sk-custom-products", ls.get("sk-custom-products", []).filter((c) => c.id !== id));
-      setProducts((cur) => cur.filter((c) => c.id !== id));
-      showToast("Produk dihapus dari etalase");
+    const removeCustom = async (id) => {
+      const target = products.find((p) => String(p.id) === String(id));
+      const slug = target?.slug || String(id).replace(/^(local-opt-|local-mirror-|local-|db-)+/, "");
+      ls.set("sk-custom-products", ls.get("sk-custom-products", []).filter((c) => c.slug !== slug && String(c.id) !== String(id)));
+      setProducts((cur) => cur.filter((c) => c.slug !== slug));
+      let dbId = target && !/^local-/.test(String(target.id)) && !/^db-/.test(String(target.id)) ? target.id : null;
+      if (!dbId) { const row = products.find((p) => p.slug === slug && !/^local-/.test(String(p.id))); if (row) dbId = row.id; }
+      if (dbId != null && isSupabaseConfigured) {
+        const res = await deleteProduct(dbId);
+        showToast(res.ok ? "🗑 Produk dihapus dari majalah & database" : "Dihapus dari perangkat; gagal dari database: " + res.error);
+        return;
+      }
+      showToast("🗑 Produk dihapus dari majalah");
     };
 
     const statusPill = (s) =>
@@ -2465,11 +2480,11 @@ export default function App() {
 
 <div className="admin-info">
             <h3>📦 Produk Tambahan Anda ({custom.length}) 🏪</h3>
-            {custom.length === 0 ? <p className="hint">Belum ada. Produk dari form ini langsung muncul di <strong>Etalase</strong> (upload terbaru dipajang paling depan), beranda & pencarian.</p> :
+            {custom.length === 0 ? <p className="hint">Belum ada produk tambahan. Produk dari Tambah Produk & Upload Massal (database maupun simpanan perangkat) muncul di sini dan di majalah — tetap terhitung meski browser di-reset, selama tersimpan di database.</p> :
               custom.map((p) => (
                 <div key={p.id} className="custom-row">
-                  <img src={p.image_url} alt="" /><span><strong>{p.name}</strong><small>{formatIDR(p.price)} · 🏪 Di Etalase</small></span>
-                  <button type="button" onClick={() => { setTab("etalase"); setSelected(null); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Lihat</button>
+                  <img src={p.image_url} alt="" /><span><strong>{p.name}</strong><small>{formatIDR(p.price)} · 📖 Di Majalah</small></span>
+                  <button type="button" onClick={() => openProduct(p)}>Lihat</button>
                   <button type="button" onClick={() => removeCustom(p.id)}>Hapus</button>
                 </div>
               ))}
