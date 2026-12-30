@@ -27,8 +27,8 @@ android {
         applicationId = "com.sepatukita.katalog"
         minSdk = 24
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.1.15"
+        versionCode = 18
+        versionName = "1.1.16"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")

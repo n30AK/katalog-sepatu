@@ -267,6 +267,10 @@ console.log("== Sumber video review & tab AI Studio ==");
 console.log("== Majalah produk & input sederhana ==");
 {
   ok(book.includes("mag-coverpage") && book.includes("mag-prodpage") && book.includes("mag-spread"), "majalah: sampul + halaman produk + bentangan dua halaman ada");
+  ok(app.includes("magazine-head-search") && !app.includes('<div className="magazine-search">'), "majalah fullscreen: pencarian menyatu di header, tak ada baris cari terpisah");
+  ok(css.includes(".mag-controls { position:absolute") && css.includes("100svh"), "majalah fullscreen: kontrol melayang, buku memakai tinggi layar");
+  ok(css.includes(".mag-prod-imgwrap img { width: 100%; height: 100%; object-fit: contain;"), "halaman produk: foto tampil utuh tidak terpotong");
+  ok(app.includes("app-home"), "majalah fullscreen: footer disembunyikan di beranda");
   ok(!app.includes("bottomnav"), "majalah: navigasi bawah yang membingungkan dihapus");
   ok(app.includes("Tambah Sepatu ke Majalah") && app.includes("simple-form"), "input: formulir tiga langkah untuk anak SD ada");
   ok(app.includes("Tampilkan di Majalah!"), "input: tombol simpan satu langkah ada");

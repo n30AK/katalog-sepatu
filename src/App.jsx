@@ -494,10 +494,11 @@ export default function App() {
 
   // ═══════════════════════ TAMPILAN UTAMA ══════════════════════════════════
   return (
-    <div className={`app ${dark ? "dark" : ""}`}>
+    <div className={`app ${dark ? "dark" : ""}${!selected && tab === "home" ? " app-home" : ""}`}>
       {/* Masthead majalah */}
       <header className="masthead magazine-head">
         <h1 className="logo" title="SEPATUKITA" onDoubleClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }} onClick={() => { setQuery(""); setTab("home"); setSelected(null); window.scrollTo({ top: 0 }); }}>SEPATU<span>KITA</span></h1>
+        {tab !== "cari" && <div className="magazine-head-search"><SearchStable /></div>}
         <div className="magazine-head-actions">
           {cartCount > 0 && <button type="button" className="icon-head-btn" onClick={() => { setTab("keranjang"); setSelected(null); }} aria-label="Keranjang belanja">🛒 ({cartCount})</button>}
           <button type="button" className="header-add-btn" onClick={() => { setTab("kelola"); setSelected(null); window.scrollTo({ top: 0 }); }}>＋ Tambah Produk</button>
@@ -690,7 +691,6 @@ export default function App() {
         ) : (
           /* ─────────────── MAJALAH PRODUK: buku fisik yang halamannya bisa dibalik ─────────────── */
           <section className="magazine magazine-home">
-            <div className="magazine-search"><SearchStable big /></div>
             {loading ? (
               <p className="magazine-loading">Membuka majalah…</p>
             ) : magazinePages.length === 0 ? (
