@@ -196,17 +196,30 @@ class MainActivity : ComponentActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 try {
-                    val intent = fileChooserParams.createIntent()
-                    // Pemilih bawaan WebView di banyak perangkat hanya mengembalikan
-                    // satu berkas. Untuk input berkas ganda (Upload Massal), paksa
-                    // mode banyak berkas lewat ACTION_OPEN_DOCUMENT agar galeri/
-                    // dokumen mengizinkan multi-pilih sekaligus.
                     if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                        intent.action = Intent.ACTION_OPEN_DOCUMENT
-                        intent.addCategory(Intent.CATEGORY_OPENABLE)
+                        // Intent dokumen BARU (tanpa komponen bawaan WebView yang
+                        // bisa bentrok dengan pemilih Samsung): DocumentsUI sistem
+                        // menangani multi-pilih + izin baca URI dengan benar.
+                        val acceptTypes = fileChooserParams.acceptTypes
+                        val docs = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
+                            if (acceptTypes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        try {
+                            fileLauncher.launch(docs)
+                        } catch (e: Exception) {
+                            // Cadangan: intent bawaan WebView + izinkan banyak berkas.
+                            val fallback = fileChooserParams.createIntent()
+                            fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            fileLauncher.launch(fallback)
+                        }
+                    } else {
+                        fileLauncher.launch(fileChooserParams.createIntent())
                     }
-                    fileLauncher.launch(intent)
                 } catch (e: Exception) {
                     fileCallback = null
                     return false

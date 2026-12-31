@@ -720,6 +720,18 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
 
 @supports (aspect-ratio: 1 / 1) { .mag-spread, .mag-single { height: auto; } }
 
+/* Landscape pendek (HP diputar): header dipadatkan agar halaman majalah
+   mendapat ruang sebesar mungkin tanpa mengorbankan tombol penting. */
+@media (max-height: 500px) {
+  .magazine-home { min-height: calc(100vh - 40px); min-height: calc(100svh - 40px); }
+  .magazine-head { gap: 6px; padding: calc(3px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) 3px calc(10px + env(safe-area-inset-left, 0px)); }
+  .magazine-head .logo { font-size: 20px; }
+  .add-product-btn { padding: 6px 10px; font-size: 12px; }
+  .icon-head-btn { padding: 4px 8px; font-size: 12px; }
+  .magazine-head-search .searchbar { padding: 3px 3px 3px 10px; }
+  .magazine-head-search .searchbar input { font-size: 13px; }
+}
+
 /* tombol masuk aplikasi input — jelas terlihat, tetap rapi */
 .header-add-btn { background: var(--accent); color: #fff; border: 2.5px solid var(--ink); border-radius: 999px; padding: 7px 14px; font-weight: 900; font-size: 13px; box-shadow: 2px 2px 0 var(--ink); }
 .header-add-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }

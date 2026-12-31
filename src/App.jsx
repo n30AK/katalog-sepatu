@@ -1112,8 +1112,8 @@ export default function App() {
       } catch { return null; }
     };
 
-    const analyzeBulkFile = async (file, { useOcr = true } = {}) => {
-      const dataUrl = await compressFile(file);
+    const analyzeBulkFile = async (file, { useOcr = true, maxDim = 1200 } = {}) => {
+      const dataUrl = await compressFile(file, maxDim);
       const pal = await analyzePalette(dataUrl);
       const hint = prettifyFileName(file.name);
       const colorway = pal.length ? [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ") : "";
@@ -1151,6 +1151,12 @@ export default function App() {
       }));
       setBulkItems((prev) => [...prev, ...placeholders]);
       const useOcr = files.length <= 5;
+      // HP lawas / RAM kecil (mis. Galaxy J7 Pro): batasi pekerja paralel dan
+      // ukuran hasil kompresi agar WebView tidak kehabisan memori saat banyak foto.
+      const legacyWebView = typeof CSS !== "undefined" && !!CSS.supports && !CSS.supports("font-size: 3cqw");
+      const lowMem = !!navigator.deviceMemory && navigator.deviceMemory <= 3;
+      const workers = Math.min(legacyWebView || lowMem ? 2 : 6, files.length);
+      const maxDim = legacyWebView || lowMem ? 900 : 1200;
       let done = 0, failed = 0, processed = 0;
       const queue = files.map((file, idx) => ({ file, idx }));
       const worker = async () => {
@@ -1158,18 +1164,19 @@ export default function App() {
           const { file, idx } = queue.shift();
           const placeholder = placeholders[idx];
           try {
-            const item = await analyzeBulkFile(file, { useOcr });
+            const item = await analyzeBulkFile(file, { useOcr, maxDim });
             setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
             done++;
           } catch {
             failed++;
-            setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: "⚠️ Gagal membaca foto ini" } : it)));
+            const heic = /\.heic$/i.test(file.name || "") || /hei[cf]/i.test(file.type || "");
+            setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: heic ? "⚠️ Foto HEIC tidak bisa dibaca di HP ini — ubah ke JPG dulu ya" : "⚠️ Gagal membaca foto ini" } : it)));
           }
           processed++;
           setBulkProgress(`Mengenali foto ${processed} dari ${files.length}…`);
         }
       };
-      await Promise.all(Array.from({ length: Math.min(6, files.length) }, worker));
+      await Promise.all(Array.from({ length: workers }, worker));
       setBulkBusy(false); setBulkProgress("");
       showToast(failed ? `✓ ${done} foto dikenali · ${failed} gagal — periksa daftarnya di bawah` : `✓ ${done} foto dikenali & dikelompokkan — lengkapi harga lalu Simpan Semua ke Majalah`);
       logAgent(null, `📦 Upload Massal: ${done} foto dikenali (merk, model, tipe, style) & dikelompokkan${failed ? `, ${failed} gagal dibaca` : ""}`);
@@ -1353,13 +1360,13 @@ export default function App() {
     };
 
     // ── kompres foto upload agar muat di etalase & localStorage ──
-    const compressFile = (file) =>
+    const compressFile = (file, maxDim = 1200) =>
       new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
           const img = new Image();
           img.onload = () => {
-            const max = 1200, scale = Math.min(1, max / Math.max(img.width, img.height));
+            const max = maxDim || 1200, scale = Math.min(1, max / Math.max(img.width, img.height));
             const c = document.createElement("canvas");
             c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
             c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);

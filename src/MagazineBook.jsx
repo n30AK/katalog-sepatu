@@ -19,7 +19,10 @@ function isWideLayout() {
   if (typeof window === "undefined") return true;
   const w = window.innerWidth || 0;
   const h = window.innerHeight || w;
-  return w > 760 && (w >= h * 1.02 || w > 1100);
+  // HP landscape (lebar > tinggi, tinggi pendek) juga memakai bentangan:
+  // halaman tunggal di layar landscape pendek hanya selebar ~125px dan tak
+  // terbaca, sedangkan bentangan mengisi tinggi layar yang tersedia.
+  return (w > 760 && (w >= h * 1.02 || w > 1100)) || (w > h && h <= 520);
 }
 
 // WebView lawas (Android 9, mis. Samsung Galaxy J7 Pro) tidak mengenal satuan
@@ -40,7 +43,20 @@ function measureLegacyUnit() {
   if (!book) return;
   const el = book.querySelector(".mag-slot") || book.querySelector(".mag-single") || book;
   const w = el.clientWidth || book.clientWidth;
-  if (w) root.style.setProperty("--cqwu", `${w / 100}px`);
+  if (w) {
+    const v = `${w / 100}px`;
+    if (root.style.getPropertyValue("--cqwu") !== v) root.style.setProperty("--cqwu", v);
+  }
+}
+let legacyMeasureTimer = null;
+// Rotasi landscape: event resize dari WebView bisa datang SEBELUM layout
+// viewport baru diterapkan, sehingga pengukuran harus diulang setelah
+// frame berikut & sesaat kemudian (layout sudah stabil).
+function scheduleLegacyMeasure() {
+  measureLegacyUnit();
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => measureLegacyUnit());
+  if (legacyMeasureTimer) clearTimeout(legacyMeasureTimer);
+  legacyMeasureTimer = setTimeout(measureLegacyUnit, 150);
 }
 
 export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
@@ -85,7 +101,16 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   useEffect(() => {
     if (!supportsCqw()) {
       document.documentElement.classList.add("mag-legacy");
-      measureLegacyUnit();
+      scheduleLegacyMeasure();
+      // Ukur ulang setiap kali ukuran dokumen berubah (rotasi/split/lipat)
+      let ro = null;
+      try {
+        if (typeof ResizeObserver !== "undefined") {
+          ro = new ResizeObserver(() => scheduleLegacyMeasure());
+          ro.observe(document.documentElement);
+        }
+      } catch (e) { /* abaikan */ }
+      return () => { if (ro) ro.disconnect(); };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -111,7 +136,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   // adaptif: lebar ↔ sempit mengikuti ukuran & orientasi layar, posisi halaman dipertahankan
   useEffect(() => {
     const onResize = () => {
-      measureLegacyUnit();
+      scheduleLegacyMeasure();
       const w = isWideLayout();
       if (w === wideRef.current) return;
       wideRef.current = w;
