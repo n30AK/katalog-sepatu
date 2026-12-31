@@ -2,6 +2,7 @@ package com.sepatukita.katalog
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -12,6 +13,7 @@ import android.speech.SpeechRecognizer
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -113,8 +115,14 @@ class MainActivity : ComponentActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
+            // Adaptif akurat di semua layar: hormati meta viewport
+            // width=device-width halaman (CSS px = lebar layar perangkat),
+            // JANGAN paksa mode overview desktop yang membuat tampilan
+            // mengecil di ponsel/tablet kecil tertentu.
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
+            layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+            textZoom = 100
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -123,6 +131,8 @@ class MainActivity : ComponentActivity() {
             cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             allowContentAccess = true
         }
+
+        webView.setInitialScale(0)
 
         webView.addJavascriptInterface(VoiceBridge(), "SEPATUKITA_VOICE")
 
@@ -385,6 +395,26 @@ class MainActivity : ComponentActivity() {
             "location.reload();" +
             "}catch(e){}})();"
         view.evaluateJavascript(js, null)
+    }
+
+    /**
+     * Rotasi / ubah ukuran layar (termasuk split-screen & layar lipat):
+     * aktivitas TIDAK dibuat ulang (lihat configChanges di manifest), jadi
+     * halaman web tidak di-reload dan posisi baca tidak hilang. Di sini kita
+     * tegaskan ulang meta viewport agar WebView menghitung ulang skala dan
+     * lebar CSS mengikuti layar baru, lalu picu resize agar layout web
+     * (termasuk deteksi lebar/sempit majalah) menyesuaikan seketika.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::webView.isInitialized) return
+        val js = "(function(){try{" +
+            "var m=document.querySelector('meta[name=viewport]');" +
+            "if(m){m.setAttribute('content','width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content');}" +
+            "window.dispatchEvent(new Event('resize'));" +
+            "window.dispatchEvent(new Event('orientationchange'));" +
+            "}catch(e){}})();"
+        webView.evaluateJavascript(js, null)
     }
 
     override fun onDestroy() {

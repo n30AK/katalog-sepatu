@@ -11,6 +11,17 @@ import { discountPct, formatIDR, videoSource } from "./data.js";
 
 const FALLBACK_IMG = import.meta.env.BASE_URL + "images/koleksi-dinding.jpg";
 
+// Bentangan dua halaman hanya bila layar benar-benar landscape (atau sangat
+// lebar): ponsel potret & tablet potret membaca satu halaman besar yang
+// terbaca jelas, bukan bentangan mini yang mengecil. Dievaluasi ulang pada
+// setiap resize/rotasi sehingga tampilan selalu mengikuti layar terkini.
+function isWideLayout() {
+  if (typeof window === "undefined") return true;
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || w;
+  return w > 760 && (w >= h * 1.02 || w > 1100);
+}
+
 export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
   // ── susunan halaman: [sampul, daftar isi… (banyak halaman bila produk ribuan), produk…, (penutup), sampul belakang] ──
   const TOC_PER_PAGE = 12; // muat rapi satu halaman majalah; selebihnya lanjut ke halaman Daftar Isi berikutnya
@@ -38,7 +49,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
 
   // ── keadaan buku ──
   const [coverIdx, setCoverIdx] = useState(0); // produk unggulan di sampul — berganti mengikuti isi majalah
-  const [wide, setWide] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 760 : true));
+  const [wide, setWide] = useState(isWideLayout);
   const [sheet, setSheet] = useState(0); // mode lebar: jumlah lembar yang sudah dibalik ke kiri
   const [page, setPage] = useState(0); // mode sempit: halaman yang sedang dilihat
   const [flipW, setFlipW] = useState(null); // { idx, dir: "next" | "prev" }
@@ -62,10 +73,10 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
     return () => clearInterval(t);
   }, [products.length]);
 
-  // adaptif: lebar ↔ sempit mengikuti lebar layar, posisi halaman dipertahankan
+  // adaptif: lebar ↔ sempit mengikuti ukuran & orientasi layar, posisi halaman dipertahankan
   useEffect(() => {
     const onResize = () => {
-      const w = window.innerWidth > 760;
+      const w = isWideLayout();
       if (w === wideRef.current) return;
       wideRef.current = w;
       setWide(w);
@@ -73,7 +84,11 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
       else setPageBoth(Math.min(sheetRef.current * 2, pages.length - 1));
     };
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages.length]);
 
