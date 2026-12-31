@@ -53,7 +53,7 @@ ok(kt.includes("useWideViewPort"), "APK: tampilan adaptif mengikuti lebar layar"
 ok(kt.includes("loadWithOverviewMode = false") && kt.includes("textZoom = 100") && kt.includes("setInitialScale(0)"), "APK adaptif: viewport device-width persis, tanpa zoom overview desktop");
 ok(kt.includes("onConfigurationChanged"), "APK adaptif: rotasi/resize memicu hitung ulang viewport tanpa reload");
 ok(fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8").includes('configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"'), "APK adaptif: aktivitas tidak dibuat ulang saat rotasi/split-screen/layar lipat");
-ok(fs.readFileSync("android/app/build.gradle.kts", "utf8").includes("versionCode = 23"), "APK: versionCode 23 (1.1.21)");
+ok(fs.readFileSync("android/app/build.gradle.kts", "utf8").includes("versionCode = 24"), "APK: versionCode 24 (1.1.22)");
 ok(kt.includes("allowContentAccess = true"), "APK: pemilih berkas galeri untuk upload diizinkan");
 ok(kt.includes("shouldOverrideUrlLoading"), "APK: tautan WA/video/telepon dibuka di aplikasi tujuan");
 ok(kt.includes("SpeechRecognizer"), "APK: pencarian suara native lewat jembatan WebView");
@@ -310,6 +310,9 @@ console.log("== Majalah produk & input sederhana ==");
   ok(book.includes("Tambah Produk ke Majalah"), "input: tombol tambah produk juga ada di sampul belakang majalah");
   ok(book.includes("isWideLayout") && book.includes("w > 760") && book.includes("orientationchange"), "majalah adaptif: bentangan lebar hanya landscape/layar sangat lebar, tablet potret satu halaman, rotasi dideteksi");
   ok(css.includes("safe-area-inset-top") && css.includes("safe-area-inset-bottom") && css.includes("min-height: 100svh") && css.includes("overflow-x: clip"), "adaptif: safe-area notch & tinggi svh & anti-luber horizontal");
+  ok(css.includes("calc(100vh - 150px)") && css.includes("@supports (aspect-ratio: 1 / 1)") && css.includes("height: min(calc((100vw - 40px) / 1.54)"), "WebView lawas (J7 Pro/Android 9): tinggi majalah dari vh eksplisit, aspect-ratio hanya bila didukung");
+  ok(css.includes(".mag-legacy") && css.includes("--cqwu") && css.split(".mag-legacy").length > 30, "WebView lawas: ukuran cqw diganti --cqwu terukur JS");
+  ok(book.includes("supportsCqw") && book.includes("measureLegacyUnit") && book.includes("mag-legacy"), "deteksi lawas: kelas mag-legacy + pengukuran lebar halaman");
   ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");
   ok(book.includes("mag-sheet-wide") && book.includes("onTouchStart") && css.includes("magFlipNext") && css.includes("rotateY"), "majalah: halaman bisa dibalik (animasi 3D + geser jempol)");
   ok(book.includes("mag-backcover") && book.includes("mag-coverpage"), "majalah: ada sampul depan & sampul belakang");

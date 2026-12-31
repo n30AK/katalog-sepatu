@@ -22,6 +22,27 @@ function isWideLayout() {
   return w > 760 && (w >= h * 1.02 || w > 1100);
 }
 
+// WebView lawas (Android 9, mis. Samsung Galaxy J7 Pro) tidak mengenal satuan
+// container cqw: semua ukuran majalah berbasis cqw gugur. Bila begitu, tandai
+// <html> dengan kelas mag-legacy dan ukur --cqwu = lebar halaman / 100 agar
+// blok CSS .mag-legacy menghasilkan ukuran yang sama persis dengan cqw.
+function supportsCqw() {
+  try {
+    return typeof CSS !== "undefined" && !!CSS.supports && CSS.supports("font-size: 3cqw");
+  } catch (e) {
+    return false;
+  }
+}
+function measureLegacyUnit() {
+  const root = document.documentElement;
+  if (!root.classList.contains("mag-legacy")) return;
+  const book = document.querySelector(".mag-book");
+  if (!book) return;
+  const el = book.querySelector(".mag-slot") || book.querySelector(".mag-single") || book;
+  const w = el.clientWidth || book.clientWidth;
+  if (w) root.style.setProperty("--cqwu", `${w / 100}px`);
+}
+
 export function MagazineBook({ products, productsKey, config, captionOf, brandNameOf, onOpenProduct, onLegal, onAddProduct }) {
   // ── susunan halaman: [sampul, daftar isi… (banyak halaman bila produk ribuan), produk…, (penutup), sampul belakang] ──
   const TOC_PER_PAGE = 12; // muat rapi satu halaman majalah; selebihnya lanjut ke halaman Daftar Isi berikutnya
@@ -60,6 +81,20 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   const setSheetBoth = (v) => { sheetRef.current = v; setSheet(v); };
   const setPageBoth = (v) => { pageRef.current = v; setPage(v); };
 
+  // deteksi WebView lawas sekali saat buku pertama tampil
+  useEffect(() => {
+    if (!supportsCqw()) {
+      document.documentElement.classList.add("mag-legacy");
+      measureLegacyUnit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // jaga --cqwu tetap akurat setiap render (ganti mode/lembar mengubah lebar halaman)
+  useEffect(() => {
+    measureLegacyUnit();
+  });
+
   // ganti katalog (hasil pencarian berubah) → kembali ke sampul, produk sampul mulai dari yang terbaru
   useEffect(() => {
     setSheetBoth(0); setPageBoth(0); setFlipW(null); setFlipN(null); setCoverIdx(0);
@@ -76,6 +111,7 @@ export function MagazineBook({ products, productsKey, config, captionOf, brandNa
   // adaptif: lebar ↔ sempit mengikuti ukuran & orientasi layar, posisi halaman dipertahankan
   useEffect(() => {
     const onResize = () => {
+      measureLegacyUnit();
       const w = isWideLayout();
       if (w === wideRef.current) return;
       wideRef.current = w;
