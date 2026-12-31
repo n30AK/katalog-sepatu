@@ -1,0 +1,16 @@
+{
+  "name": "SEPATUKITA — Katalog Sepatu",
+  "short_name": "SEPATUKITA",
+  "description": "Majalah katalog sepatu digital: foto, harga, video review, semua merk.",
+  "lang": "id",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff7e8",
+  "theme_color": "#17120b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
