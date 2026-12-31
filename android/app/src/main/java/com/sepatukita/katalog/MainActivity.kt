@@ -24,6 +24,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +55,9 @@ class MainActivity : ComponentActivity() {
     private val fileLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val uris = parseFileChooserResult(result.resultCode, result.data)
+            if (uris.isNullOrEmpty() && result.resultCode == RESULT_OK) {
+                Toast.makeText(this, "Pemilih tidak mengembalikan foto — coba pilih lagi ya", Toast.LENGTH_SHORT).show()
+            }
             fileCallback?.onReceiveValue(uris)
             fileCallback = null
         }
@@ -197,25 +201,26 @@ class MainActivity : ComponentActivity() {
                 fileCallback = callback
                 try {
                     if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        // Intent dokumen BARU (tanpa komponen bawaan WebView yang
-                        // bisa bentrok dengan pemilih Samsung): DocumentsUI sistem
-                        // menangani multi-pilih + izin baca URI dengan benar.
+                        // Utama: intent bawaan WebView (di HP Samsung membuka
+                        // Galeri/My Files yang mendukung centang banyak foto),
+                        // ditambah izin multi + tipe MIME + izin baca URI.
                         val acceptTypes = fileChooserParams.acceptTypes
-                        val docs = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
-                            if (acceptTypes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes)
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
                         try {
-                            fileLauncher.launch(docs)
+                            val intent = fileChooserParams.createIntent()
+                            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            if (acceptTypes.isNotEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes)
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            fileLauncher.launch(intent)
                         } catch (e: Exception) {
-                            // Cadangan: intent bawaan WebView + izinkan banyak berkas.
-                            val fallback = fileChooserParams.createIntent()
-                            fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                            fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            fileLauncher.launch(fallback)
+                            // Cadangan: pemilih dokumen OPEN_DOCUMENT yang baru.
+                            val docs = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
+                                if (acceptTypes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes)
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            fileLauncher.launch(docs)
                         }
                     } else {
                         fileLauncher.launch(fileChooserParams.createIntent())

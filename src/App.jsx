@@ -1112,8 +1112,9 @@ export default function App() {
       } catch { return null; }
     };
 
-    const analyzeBulkFile = async (file, { useOcr = true, maxDim = 1200 } = {}) => {
+    const analyzeBulkFile = async (file, { useOcr = true, maxDim = 1200, onPreview = null } = {}) => {
       const dataUrl = await compressFile(file, maxDim);
+      if (onPreview) { try { onPreview(dataUrl); } catch {} }
       const pal = await analyzePalette(dataUrl);
       const hint = prettifyFileName(file.name);
       const colorway = pal.length ? [...new Set(pal.slice(0, 3).map(colorNameID))].join(" / ") : "";
@@ -1150,10 +1151,12 @@ export default function App() {
         price: "", original_price: "", badge: "BARU", material: "", video_url: "", note: "⏳ Sedang dikenali…",
       }));
       setBulkItems((prev) => [...prev, ...placeholders]);
-      const useOcr = files.length <= 5;
       // HP lawas / RAM kecil (mis. Galaxy J7 Pro): batasi pekerja paralel dan
-      // ukuran hasil kompresi agar WebView tidak kehabisan memori saat banyak foto.
+      // ukuran hasil kompresi agar WebView tidak kehabisan memori saat banyak
+      // foto; OCR dimatikan di WebView lawas (lambat/gagal di sana) — merk
+      // ditebak dari warna + nama berkas, sisanya bisa diisi manual di kartu.
       const legacyWebView = typeof CSS !== "undefined" && !!CSS.supports && !CSS.supports("font-size: 3cqw");
+      const useOcr = files.length <= 5 && !legacyWebView;
       const lowMem = !!navigator.deviceMemory && navigator.deviceMemory <= 3;
       const workers = Math.min(legacyWebView || lowMem ? 2 : 6, files.length);
       const maxDim = legacyWebView || lowMem ? 900 : 1200;
@@ -1163,14 +1166,26 @@ export default function App() {
         while (queue.length) {
           const { file, idx } = queue.shift();
           const placeholder = placeholders[idx];
+          let capturedPreview = "";
           try {
-            const item = await analyzeBulkFile(file, { useOcr, maxDim });
+            const analyzePromise = analyzeBulkFile(file, {
+              useOcr, maxDim,
+              onPreview: (d) => { capturedPreview = d; setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, preview: d } : it))); },
+            });
+            const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 45000));
+            const item = await Promise.race([analyzePromise, timeoutPromise]);
             setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...item, id: placeholder.id } : it)));
             done++;
           } catch {
-            failed++;
-            const heic = /\.heic$/i.test(file.name || "") || /hei[cf]/i.test(file.type || "");
-            setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: heic ? "⚠️ Foto HEIC tidak bisa dibaca di HP ini — ubah ke JPG dulu ya" : "⚠️ Gagal membaca foto ini" } : it)));
+            if (capturedPreview) {
+              // Foto sudah terkompresi & tampil — pengenalan saja yang gagal/timeout.
+              setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, preview: capturedPreview, status: "siap", note: "Foto masuk — merk belum dikenali, lengkapi manual ya" } : it)));
+              done++;
+            } else {
+              failed++;
+              const heic = /\.heic$/i.test(file.name || "") || /hei[cf]/i.test(file.type || "");
+              setBulkItems((prev) => prev.map((it) => (it.id === placeholder.id ? { ...it, status: "gagal", note: heic ? "⚠️ Foto HEIC tidak bisa dibaca di HP ini — ubah ke JPG dulu ya" : "⚠️ Gagal membaca foto ini" } : it)));
+            }
           }
           processed++;
           setBulkProgress(`Mengenali foto ${processed} dari ${files.length}…`);
@@ -1365,14 +1380,16 @@ export default function App() {
         const reader = new FileReader();
         reader.onload = () => {
           const img = new Image();
+          const to = setTimeout(() => reject(new Error("timeout")), 20000);
           img.onload = () => {
+            clearTimeout(to);
             const max = maxDim || 1200, scale = Math.min(1, max / Math.max(img.width, img.height));
             const c = document.createElement("canvas");
             c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
             c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
             resolve(c.toDataURL("image/jpeg", 0.85));
           };
-          img.onerror = reject;
+          img.onerror = () => { clearTimeout(to); reject(new Error("decode")); };
           img.src = reader.result;
         };
         reader.onerror = reject;

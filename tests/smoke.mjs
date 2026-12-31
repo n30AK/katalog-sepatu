@@ -53,7 +53,7 @@ ok(kt.includes("useWideViewPort"), "APK: tampilan adaptif mengikuti lebar layar"
 ok(kt.includes("loadWithOverviewMode = false") && kt.includes("textZoom = 100") && kt.includes("setInitialScale(0)"), "APK adaptif: viewport device-width persis, tanpa zoom overview desktop");
 ok(kt.includes("onConfigurationChanged"), "APK adaptif: rotasi/resize memicu hitung ulang viewport tanpa reload");
 ok(fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8").includes('configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"'), "APK adaptif: aktivitas tidak dibuat ulang saat rotasi/split-screen/layar lipat");
-ok(fs.readFileSync("android/app/build.gradle.kts", "utf8").includes("versionCode = 25"), "APK: versionCode 25 (1.1.23)");
+ok(fs.readFileSync("android/app/build.gradle.kts", "utf8").includes("versionCode = 26"), "APK: versionCode 26 (1.1.24)");
 ok(kt.includes("allowContentAccess = true"), "APK: pemilih berkas galeri untuk upload diizinkan");
 ok(kt.includes("shouldOverrideUrlLoading"), "APK: tautan WA/video/telepon dibuka di aplikasi tujuan");
 ok(kt.includes("SpeechRecognizer"), "APK: pencarian suara native lewat jembatan WebView");
@@ -316,6 +316,9 @@ console.log("== Majalah produk & input sederhana ==");
   ok(book.includes("h <= 520") && book.includes("scheduleLegacyMeasure") && book.includes("ResizeObserver"), "landscape pendek: bentangan lebar + --cqwu diukur ulang setelah rotasi (frame berikutnya & ResizeObserver)");
   ok(css.includes("@media (max-height: 500px)"), "landscape pendek: header majalah dipadatkan demi ruang halaman");
   ok(app.includes("heic") && app.includes("maxDim"), "massal: foto HEIC dijelaskan alasannya, kompresi dibatasi di HP lawas");
+  ok(app.includes("onPreview") && app.includes("capturedPreview") && app.includes("45000"), "massal: thumbnail tampil segera setelah kompresi, pengenalan timeout tidak membuang foto");
+  ok(css.includes("aspect-ratio: 1.85 / 1"), "landscape pendek: bentangan lebih penuh mengikuti ruang layar");
+  ok(kt.includes("tidak mengembalikan foto"), "APK massal: pemilih kosong dilaporkan ke pengguna, bukan diam");
   ok(kt.includes("Intent(Intent.ACTION_OPEN_DOCUMENT)") && kt.includes("FLAG_GRANT_READ_URI_PERMISSION"), "APK massal: pemilih dokumen multi baru + izin baca URI, dengan fallback bawaan WebView");
   ok(book.includes("Daftar Isi") && book.includes("mag-toc-row"), "majalah: daftar isi bisa diklik untuk lompat halaman");
   ok(book.includes("mag-sheet-wide") && book.includes("onTouchStart") && css.includes("magFlipNext") && css.includes("rotateY"), "majalah: halaman bisa dibalik (animasi 3D + geser jempol)");

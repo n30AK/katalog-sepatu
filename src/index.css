@@ -724,6 +724,7 @@ h1, h2, h3, .logo { font-family: "Fraunces", Georgia, serif; }
    mendapat ruang sebesar mungkin tanpa mengorbankan tombol penting. */
 @media (max-height: 500px) {
   .magazine-home { min-height: calc(100vh - 40px); min-height: calc(100svh - 40px); }
+  .mag-spread { aspect-ratio: 1.85 / 1; height: min(calc((100vw - 40px) / 1.85), calc(100vh - 128px), 908px); width: min(100%, calc((100vh - 128px) * 1.85), 1680px); height: min(calc((100vw - 40px) / 1.85), calc(100svh - 128px), 908px); width: min(100%, calc((100svh - 128px) * 1.85), 1680px); }
   .magazine-head { gap: 6px; padding: calc(3px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) 3px calc(10px + env(safe-area-inset-left, 0px)); }
   .magazine-head .logo { font-size: 20px; }
   .add-product-btn { padding: 6px 10px; font-size: 12px; }
